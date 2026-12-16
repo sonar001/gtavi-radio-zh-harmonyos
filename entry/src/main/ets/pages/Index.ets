@@ -14,6 +14,10 @@ const REPOSITORY = AUTHOR + '/gtavi-radio-zh-harmonyos'
 interface Hit { lib: number; id: number; pos: number; time: number }
 interface Line { time: number; zh: string; en: string }
 
+// GTA VI 标志中的霓虹洋红，用于识别设置里的按钮与滑块
+const GTA6_PINK = '#FF4CB9'
+const GTA6_INK = '#280A25'
+
 @Concurrent
 function analyze(path: string, uri: string): string {
   const file = fs.openSync(uri, fs.OpenMode.READ_ONLY)
@@ -280,7 +284,7 @@ struct Index {
       const permission = await abilityAccessCtrl.createAtManager()
         .requestPermissionsFromUser(context, ['ohos.permission.MICROPHONE'])
       if (permission.authResults[0] !== 0) {
-        this.status = '请在系统设置中允许德法六号电台字幕使用麦克风'
+        this.status = '请在系统设置中允许罪城电台字幕使用麦克风'
         return
       }
       if (epoch !== this.epoch) return
@@ -491,7 +495,7 @@ struct Index {
     Scroll() {
       Column({ space: 12 }) {
         Image($r('app.media.app_icon')).width(82).height(82).borderRadius(24)
-        Text('德法六号电台字幕').fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
+        Text('罪城电台字幕').fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
         Text('听游戏外放，看双语字幕').fontColor('#FFB4DB').fontSize(17)
         Column({ space: 16 }) {
           this.tip('01   选择声音来源', '将手机靠近音箱，点击「开始监听」后授权麦克风。也可免授权导入 3 至 60 秒的 WAV。')
@@ -522,13 +526,13 @@ struct Index {
 
   @Builder
   aboutPage() {
-    this.pageHeader('关于德法六号电台字幕')
+    this.pageHeader('关于罪城电台字幕')
     Scroll() {
       Column({ space: 12 }) {
         Row({ space: 14 }) {
           Image($r('app.media.app_icon')).width(64).height(64).borderRadius(16)
           Column({ space: 6 }) {
-            Text('德法六号电台字幕  ' + this.version).fontSize(20).fontColor(Color.White)
+            Text('罪城电台字幕  ' + this.version).fontSize(20).fontColor(Color.White)
             Text('HarmonyOS · sonar001 移植与维护').fontSize(14).fontColor('#FFB4DB')
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         }.width('100%')
@@ -596,20 +600,35 @@ struct Index {
         }
         Text('亮色表示已开启，至少选择一项').fontSize(13).fontColor('#ACB9CB')
         Button('灵敏度 · ' + ['标准', '均衡', '高敏'][this.sensitivity])
+          .backgroundColor(GTA6_PINK).fontColor(GTA6_INK)
           .onClick(() => { this.sensitivity = (this.sensitivity + 1) % 3 })
         Text('输入增益 ' + this.gain.toFixed(1) + ' 倍').fontColor(Color.White)
-        Slider({ min: 0.5, max: 4, step: 0.5, value: this.gain }).onChange((v: number) => { this.gain = v })
+        Slider({ min: 0.5, max: 4, step: 0.5, value: this.gain })
+          .selectedColor(GTA6_PINK).trackColor('#3A2B4D').blockColor('#FFD7F0')
+          .onChange((v: number) => { this.gain = v })
         Text('静音阈值 ' + this.silence + ' dB').fontColor(Color.White)
-        Slider({ min: -80, max: -35, step: 5, value: this.silence }).onChange((v: number) => { this.silence = v })
+        Slider({ min: -80, max: -35, step: 5, value: this.silence })
+          .selectedColor(GTA6_PINK).trackColor('#3A2B4D').blockColor('#FFD7F0')
+          .onChange((v: number) => { this.silence = v })
         Text('字幕提前量 ' + this.delay + ' ms').fontColor(Color.White)
-        Slider({ min: -2000, max: 2000, step: 100, value: this.delay }).onChange((v: number) => { this.delay = v })
+        Slider({ min: -2000, max: 2000, step: 100, value: this.delay })
+          .selectedColor(GTA6_PINK).trackColor('#3A2B4D').blockColor('#FFD7F0')
+          .onChange((v: number) => { this.delay = v })
         Text('警用字幕最短停留 ' + this.hold + ' 秒').fontColor(Color.White)
-        Slider({ min: 0, max: 8, step: 0.5, value: this.hold }).onChange((v: number) => { this.hold = v })
-        Button(this.colors ? '分类配色 · 开' : '分类配色 · 关').onClick(() => { this.colors = !this.colors })
-        Button(this.debugInfo ? '识别诊断 · 开' : '识别诊断 · 关').onClick(() => { this.debugInfo = !this.debugInfo })
+        Slider({ min: 0, max: 8, step: 0.5, value: this.hold })
+          .selectedColor(GTA6_PINK).trackColor('#3A2B4D').blockColor('#FFD7F0')
+          .onChange((v: number) => { this.hold = v })
+        Button(this.colors ? '分类配色 · 开' : '分类配色 · 关')
+          .backgroundColor(this.colors ? GTA6_PINK : '#302042').fontColor(this.colors ? GTA6_INK : '#FFD7F0')
+          .onClick(() => { this.colors = !this.colors })
+        Button(this.debugInfo ? '识别诊断 · 开' : '识别诊断 · 关')
+          .backgroundColor(this.debugInfo ? GTA6_PINK : '#302042').fontColor(this.debugInfo ? GTA6_INK : '#FFD7F0')
+          .onClick(() => { this.debugInfo = !this.debugInfo })
         Text('局域网字幕').fontColor(Color.White).fontSize(20)
         Text('默认关闭。字幕明文传输，网页无需密码。请只在可信网络中共享，暂停监听即停止发送。').fontSize(13).fontColor('#ACB9CB')
-        Button(this.web ? '网页字幕 · 开' : '网页字幕 · 关').onClick(() => { this.web = !this.web })
+        Button(this.web ? '网页字幕 · 开' : '网页字幕 · 关')
+          .backgroundColor(this.web ? GTA6_PINK : '#302042').fontColor(this.web ? GTA6_INK : '#FFD7F0')
+          .onClick(() => { this.web = !this.web })
         TextInput({ text: this.target, placeholder: 'UDP 接收端 IPv4，留空关闭' })
           .onChange((value: string) => { this.target = value })
         Button('完成').width('100%').backgroundColor('#FF9ED2').fontColor('#280A25')
@@ -734,7 +753,5 @@ struct Index {
     .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down && this.wide) this.wake() })
   }
 }
-
-
 
 
