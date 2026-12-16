@@ -1,11 +1,16 @@
+import { preferences } from '@kit.ArkData'
 import { Lan } from '../Lan'
 import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { taskpool } from '@kit.ArkTS'
-import { abilityAccessCtrl, common } from '@kit.AbilityKit'
+import { abilityAccessCtrl, bundleManager, common } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
 import { readText, loadTrack, Library, Track, Options } from '../Library'
 import { Microphone, Match } from '../Microphone'
 import { scan } from 'libradio.so'
+
+const AUTHOR = 'https://github.com/sonar001'
+const REPOSITORY = AUTHOR + '/gtavi-radio-zh-harmonyos'
+const PUBLIC_ISSUES: boolean = false
 
 interface Hit { lib: number; id: number; pos: number; time: number }
 interface Line { time: number; zh: string; en: string }
@@ -28,9 +33,26 @@ function analyze(path: string, uri: string): string {
   }
 }
 
+PersistentStorage.persistProp('bilingual', true)
+PersistentStorage.persistProp('fontSizePref', 24)
+PersistentStorage.persistProp('radio', true)
+PersistentStorage.persistProp('music', true)
+PersistentStorage.persistProp('npc', true)
+PersistentStorage.persistProp('police', true)
+PersistentStorage.persistProp('sensitivity', 1)
+PersistentStorage.persistProp('gain', 1)
+PersistentStorage.persistProp('silence', -65)
+PersistentStorage.persistProp('delay', 0)
+PersistentStorage.persistProp('hold', 4)
+PersistentStorage.persistProp('colors', true)
+
 @Entry
 @Component
 struct Index {
+  @State ready: boolean = false
+  private consent?: preferences.Preferences
+  @State guide: boolean = false
+  private version: string = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName
   @State busy: boolean = false
   @State status: string = '电台 · 音乐 · NPC · 警用电台'
   @State title: string = ''
@@ -132,7 +154,27 @@ struct Index {
       sensitivity: this.sensitivity, gain: this.gain, silence: this.silence }
   }
 
+  private async enter(): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    try {
+      this.consent?.putSync('guide20261216', true)
+      await this.consent?.flush()
+    } catch {
+      this.status = '未能保存选择，下次启动时会重新显示使用指南'
+    } finally {
+      this.busy = false
+      this.ready = true
+    }
+  }
+
   aboutToAppear(): void {
+    try {
+      this.consent = preferences.getPreferencesSync(this.getUIContext().getHostContext()!, { name: 'onboarding' })
+      this.ready = this.consent.getSync('guide20261216', false) === true
+    } catch {
+      this.status = '无法读取本地选择，本次将重新显示使用指南'
+    }
     window.getLastWindow(this.getUIContext().getHostContext()!).then((win: window.Window) => {
       this.display = win
       this.orientation(window.Orientation.AUTO_ROTATION)
@@ -175,6 +217,8 @@ struct Index {
       this.documentText = ''
       return true
     }
+    if (this.guide) { this.guide = false; return true }
+    if (!this.ready) return false
     if (this.about) { this.about = false; return true }
     if (this.settings) {
       if (!this.radio && !this.music && !this.npc && !this.police) this.radio = true
@@ -264,6 +308,10 @@ struct Index {
     this.live = false
     this.wake()
     this.status = message
+    this.history = []
+    this.cached = undefined
+    this.trackKey = ''
+    this.diagnostic = ''
     this.volume = 0
     this.lines = []
     this.title = ''
@@ -340,27 +388,27 @@ struct Index {
     }
   }
 
-  private async showLicense(title: string, file: string): Promise<void> {
+  private async showDocument(title: string, file: string): Promise<void> {
     this.documentTitle = title
     this.documentText = '正在读取…'
     try {
-      const content = await readText(this.getUIContext().getHostContext()!, 'licenses/' + file)
-      if (this.documentTitle === title) this.documentText = content
+      const content = await readText(this.getUIContext().getHostContext()!, file)
+      if (this.documentTitle === title) this.documentText = content.split('\r').join('')
     } catch {
-      if (this.documentTitle === title) this.documentText = '无法读取许可文件，请返回后重试。'
+      if (this.documentTitle === title) this.documentText = '无法读取文档，请返回后重试。'
     }
   }
 
   @Builder
   pageHeader(title: string) {
     Row({ space: 12 }) {
-      Button('返回').backgroundColor('#212932').fontColor('#71E0BF').onClick(() => { this.onBackPress() })
+      Button('返回').backgroundColor('#291E3B').fontColor('#FF9ED2').onClick(() => { this.onBackPress() })
       Text(title).fontSize(19).fontColor(Color.White).layoutWeight(1)
     }.width('100%')
   }
 
   @Builder
-  licensePage() {
+  documentPage() {
     this.pageHeader(this.documentTitle)
     Scroll() {
       Column() {
@@ -375,16 +423,70 @@ struct Index {
   @Builder
   notice(title: string, detail: string, url: string) {
     Column({ space: 6 }) {
-      Hyperlink(url, title + ' ↗').color('#71E0BF')
+      Hyperlink(url, title + ' ↗').color('#FF9ED2')
       Text(detail).fontSize(15).lineHeight(22).fontColor('#DBE4EE')
     }.alignItems(HorizontalAlign.Start).width('100%').padding(14)
       .backgroundColor('#151C24').borderRadius(14)
   }
 
   @Builder
-  licenseButton(title: string, file: string) {
-    Button(title).width('100%').backgroundColor('#212932').fontColor('#DBE4EE')
-      .onClick(() => { this.showLicense(title, file) })
+  documentButton(title: string, file: string) {
+    Button(title).width('100%').backgroundColor('#291E3B').fontColor('#DBE4EE')
+      .onClick(() => { this.showDocument(title, file) })
+  }
+
+  @Builder
+  policyLinks() {
+    Row({ space: 6 }) {
+      Button('隐私政策').layoutWeight(1).fontSize(14).backgroundColor('#302042').fontColor('#FFD7F0')
+        .onClick(() => { this.showDocument('隐私政策', 'policies/privacy.txt') })
+      Button('权限说明').layoutWeight(1).fontSize(14).backgroundColor('#302042').fontColor('#FFD7F0')
+        .onClick(() => { this.showDocument('权限说明', 'policies/permissions.txt') })
+      Button('用户协议').layoutWeight(1).fontSize(14).backgroundColor('#302042').fontColor('#FFD7F0')
+        .onClick(() => { this.showDocument('用户协议', 'policies/terms.txt') })
+    }.width('100%')
+  }
+
+  @Builder
+  tip(heading: string, detail: string) {
+    Column({ space: 5 }) {
+      Text(heading).fontColor('#FFC289').fontSize(17).fontWeight(FontWeight.Medium)
+      Text(detail).fontColor('#E4DBF0').fontSize(15).lineHeight(22)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  welcome() {
+    Scroll() {
+      Column({ space: 12 }) {
+        Image($r('app.media.app_icon')).width(82).height(82).borderRadius(24)
+        Text('电台字幕').fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
+        Text('听游戏外放，看双语字幕').fontColor('#FFB4DB').fontSize(17)
+        Column({ space: 16 }) {
+          this.tip('01   选择声音来源', '将手机靠近音箱，点击「开始监听」后授权麦克风。也可免授权导入 3 至 60 秒的 WAV。')
+          this.tip('02   准备离线字幕库', '首次使用全部识别库请预留约 1 GB。可在设置中关闭不需要的库。只匹配已收录的片段。')
+          this.tip('03   横放手机看字幕', '横屏监听时控件会自动隐藏，轻触屏幕即可调出。暂停或切到后台会停止采集。')
+        }.width('100%').padding(16).backgroundColor('#211630').borderRadius(20)
+        Text('声音在本机处理，不保存录音。局域网共享默认关闭。请先阅读下列说明。')
+          .fontSize(14).fontColor('#C8BDD9').lineHeight(21).width('100%')
+      }.constraintSize({ maxWidth: 540 }).width('100%').padding(10)
+    }.layoutWeight(1).width('100%')
+    Column({ space: 10 }) {
+      this.policyLinks()
+      if (this.ready) {
+        Button('返回关于').width('100%').backgroundColor('#302042').onClick(() => { this.guide = false })
+      } else {
+        Row({ space: 10 }) {
+          Button('暂不使用').layoutWeight(2).height(46).fontSize(15).backgroundColor('#302042').fontColor('#F2E8FC')
+            .onClick(() => {
+              const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+              context.terminateSelf().catch(() => {})
+            })
+          Button('同意协议并进入').layoutWeight(3).height(46).fontSize(15).backgroundColor('#FF96C9').fontColor('#250D26')
+            .enabled(!this.busy).onClick(() => { this.enter() })
+        }.width('100%')
+      }
+    }.constraintSize({ maxWidth: 540 }).width('100%').padding(8)
   }
 
   @Builder
@@ -392,7 +494,23 @@ struct Index {
     this.pageHeader('关于电台字幕')
     Scroll() {
       Column({ space: 12 }) {
-        Text('HarmonyOS 版 · sonar001 移植与维护').fontSize(16).fontColor(Color.White)
+        Row({ space: 14 }) {
+          Image($r('app.media.app_icon')).width(64).height(64).borderRadius(16)
+          Column({ space: 6 }) {
+            Text('电台字幕  ' + this.version).fontSize(20).fontColor(Color.White)
+            Text('HarmonyOS · sonar001 移植与维护').fontSize(14).fontColor('#FFB4DB')
+          }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        }.width('100%')
+        Text('在本机识别游戏外放或 WAV 片段，显示已收录的电台、音乐和对话字幕。')
+          .fontSize(15).lineHeight(22).fontColor('#DBE4EE')
+        this.policyLinks()
+        Button('使用指南').width('100%').backgroundColor('#302042').fontColor('#FFD7F0')
+          .onClick(() => { this.guide = true })
+        this.notice('鸿蒙版源码仓库', PUBLIC_ISSUES ? 'sonar001/gtavi-radio-zh-harmonyos' :
+          'sonar001/gtavi-radio-zh-harmonyos · 当前为私有仓库，仅授权成员可访问。', REPOSITORY)
+        this.notice(PUBLIC_ISSUES ? '问题反馈 · GitHub Issues' : '开发者主页 · sonar001',
+          PUBLIC_ISSUES ? '反馈时请勿附带个人信息或私人录音。' : '仓库公开并启用 Issues 后可提交反馈。',
+          PUBLIC_ISSUES ? REPOSITORY + '/issues' : AUTHOR)
         Text('非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。')
           .fontSize(14).fontColor('#ACB9CB')
         Text('上游项目与鸣谢').fontSize(19).fontColor(Color.White)
@@ -417,11 +535,11 @@ struct Index {
         Text('开源许可与声明').fontSize(19).fontColor(Color.White)
         Text('分发受 GPLv3 覆盖的修改版时，须按 GPLv3 许可整个受覆盖的作品。分发可执行文件时，还须按第 6 条提供对应源码。此处列出上游许可，不代表所有第三方资源都按 GPL 授权。')
           .fontSize(15).lineHeight(22).fontColor('#DBE4EE')
-        this.licenseButton('GNU GPL v3.0', 'LICENSE')
-        this.licenseButton('Veyra 版权与附加许可', 'NOTICE.md')
-        this.licenseButton('MIT · audfprint', 'LICENSE-audfprint')
-        this.licenseButton('Zlib · zlib', 'zlib.txt')
-        this.licenseButton('Apache License 2.0', 'Apache-2.0.txt')
+        this.documentButton('GNU GPL v3.0', 'licenses/LICENSE')
+        this.documentButton('Veyra 版权与附加许可', 'licenses/NOTICE.md')
+        this.documentButton('MIT · audfprint', 'licenses/LICENSE-audfprint')
+        this.documentButton('Zlib · zlib', 'licenses/zlib.txt')
+        this.documentButton('Apache License 2.0', 'licenses/Apache-2.0.txt')
       }.alignItems(HorizontalAlign.Start).width('100%').padding(8)
     }.layoutWeight(1).width('100%')
   }
@@ -432,16 +550,16 @@ struct Index {
       Column({ space: 14 }) {
         Row() {
           Text('识别设置').fontColor(Color.White).fontSize(22).layoutWeight(1)
-          Button('关于').backgroundColor('#212932').fontColor('#71E0BF')
+          Button('关于').backgroundColor('#291E3B').fontColor('#FF9ED2')
             .onClick(() => { this.about = true })
         }.width('100%')
-        Row({ space: 8 }) {
-          Button('电台').backgroundColor(this.radio ? '#257861' : '#30343B').onClick(() => { this.radio = !this.radio })
-          Button('音乐').backgroundColor(this.music ? '#257861' : '#30343B').onClick(() => { this.music = !this.music })
-          Button('NPC').backgroundColor(this.npc ? '#257861' : '#30343B').onClick(() => { this.npc = !this.npc })
-          Button('警用').backgroundColor(this.police ? '#257861' : '#30343B').onClick(() => { this.police = !this.police })
+        Row({ space: 5 }) {
+          Button('电台').layoutWeight(1).fontSize(14).padding(2).backgroundColor(this.radio ? '#853671' : '#30343B').onClick(() => { this.radio = !this.radio })
+          Button('音乐').layoutWeight(1).fontSize(14).padding(2).backgroundColor(this.music ? '#853671' : '#30343B').onClick(() => { this.music = !this.music })
+          Button('NPC').layoutWeight(1).fontSize(14).padding(2).backgroundColor(this.npc ? '#853671' : '#30343B').onClick(() => { this.npc = !this.npc })
+          Button('警用').layoutWeight(1).fontSize(14).padding(2).backgroundColor(this.police ? '#853671' : '#30343B').onClick(() => { this.police = !this.police })
         }
-        Text('绿色表示已开启，至少选择一项').fontSize(13).fontColor('#ACB9CB')
+        Text('亮色表示已开启，至少选择一项').fontSize(13).fontColor('#ACB9CB')
         Button('灵敏度 · ' + ['标准', '均衡', '高敏'][this.sensitivity])
           .onClick(() => { this.sensitivity = (this.sensitivity + 1) % 3 })
         Text('输入增益 ' + this.gain.toFixed(1) + ' 倍').fontColor(Color.White)
@@ -455,11 +573,11 @@ struct Index {
         Button(this.colors ? '分类配色 · 开' : '分类配色 · 关').onClick(() => { this.colors = !this.colors })
         Button(this.debugInfo ? '识别诊断 · 开' : '识别诊断 · 关').onClick(() => { this.debugInfo = !this.debugInfo })
         Text('局域网字幕').fontColor(Color.White).fontSize(20)
-        Text('仅在监听时共享字幕，请在可信网络中使用。').fontSize(13).fontColor('#ACB9CB')
+        Text('默认关闭。字幕明文传输，网页无需密码。请只在可信网络中共享，暂停监听即停止发送。').fontSize(13).fontColor('#ACB9CB')
         Button(this.web ? '网页字幕 · 开' : '网页字幕 · 关').onClick(() => { this.web = !this.web })
         TextInput({ text: this.target, placeholder: 'UDP 接收端 IPv4，留空关闭' })
           .onChange((value: string) => { this.target = value })
-        Button('完成').width('100%').backgroundColor('#71E0BF').fontColor('#071D19')
+        Button('完成').width('100%').backgroundColor('#FF9ED2').fontColor('#280A25')
           .enabled(this.radio || this.music || this.npc || this.police).onClick(() => { this.settings = false })
       }.width('100%').padding(16)
     }.width('100%').height('100%')
@@ -468,7 +586,9 @@ struct Index {
   build() {
     Column({ space: this.wide ? 5 : 10 }) {
       if (this.documentTitle) {
-        this.licensePage()
+        this.documentPage()
+      } else if (!this.ready || this.guide) {
+        this.welcome()
       } else if (this.about) {
         this.aboutPage()
       } else if (this.settings) {
@@ -477,22 +597,22 @@ struct Index {
       if (this.controls) {
       Row({ space: 5 }) {
         Button(this.wide ? '退出全屏' : '横屏全屏')
-          .fontSize(14).height(36).backgroundColor('#212932').onClick(() => {
+          .fontSize(14).height(36).backgroundColor('#291E3B').onClick(() => {
             this.orientation(this.wide ? window.Orientation.PORTRAIT : window.Orientation.AUTO_ROTATION_LANDSCAPE)
           })
-        Button('自动').height(36).fontSize(14).backgroundColor('#212932')
+        Button('自动').height(36).fontSize(14).backgroundColor('#291E3B')
           .onClick(() => { this.orientation(window.Orientation.AUTO_ROTATION) })
         Blank()
         Button(this.bilingual ? '双语' : '中文').onClick(() => { this.bilingual = !this.bilingual })
-          .backgroundColor('#212932').fontColor('#D7E0E9').height(36)
+          .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
         Button('字号 ' + this.captionSize).onClick(() => { this.captionSize = this.captionSize >= 32 ? 20 : this.captionSize + 4 })
-          .backgroundColor('#212932').fontColor('#D7E0E9').height(36)
+          .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
       }.width('100%')
-      Text(this.status).fontSize(15).fontColor('#71E0BF').width('100%')
+      Text(this.status).fontSize(15).fontColor('#FF9ED2').width('100%')
       if (this.live) {
         if (this.debugInfo) { Text(this.diagnostic).fontSize(12).fontColor('#ACB9CB') }
         if (this.address) { Text(this.address).fontSize(14).fontColor('#ACB9CB') }
-        Progress({ value: this.volume, total: 100 }).width('100%').color('#71E0BF').backgroundColor('#18232C')
+        Progress({ value: this.volume, total: 100 }).width('100%').color('#FF9ED2').backgroundColor('#18232C')
       }
       if (this.title) {
         Text(this.title).fontSize(16).fontColor('#A6B6C9').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -502,8 +622,11 @@ struct Index {
         Scroll() {
           Column({ space: 10 }) {
             if (!this.live) {
-              Text('把手机放在音箱旁').fontSize(25).fontColor('#F6F8FC')
-              Text('开始监听后，字幕会显示在这里').fontSize(16).fontColor('#9CAABA')
+              if (!this.wide) {
+                Image($r('app.media.app_icon')).width(116).height(116).borderRadius(28).margin({ bottom: 12 })
+              }
+              Text(this.busy ? '正在准备识别' : '把手机放在音箱旁').fontSize(25).fontColor('#F6F8FC')
+              Text(this.busy ? '请稍候' : '开始监听，或导入一段 WAV 录音').fontSize(16).fontColor('#9CAABA')
             }
             ForEach(this.lines, (line: Line) => {
               Text(line.zh || line.en).fontSize(this.captionSize).fontWeight(FontWeight.Medium)
@@ -519,7 +642,7 @@ struct Index {
           ForEach(this.reviewing ? this.history : this.lines, (line: Line) => {
             ListItem() {
               Column({ space: 5 }) {
-                Text(line.time.toFixed(1) + ' s').fontSize(12).fontColor('#71E0BF')
+                Text(line.time.toFixed(1) + ' s').fontSize(12).fontColor('#FF9ED2')
                 Text(line.zh || line.en).fontSize(this.captionSize).fontColor('#F4F7FB')
                 if (this.bilingual && line.zh && line.en) {
                   Text(line.en).fontSize(this.captionSize * 0.72).fontColor('#ACB9CB')
@@ -532,16 +655,16 @@ struct Index {
       if (this.controls) {
       Row({ space: 8 }) {
         if (!this.live) {
-          Button('设置').height(50).backgroundColor('#212932').enabled(!this.busy).onClick(() => { this.settings = true })
-          Button('导入 WAV').height(50).backgroundColor('#212932').fontColor('#E4EAF0')
+          Button('设置').height(50).backgroundColor('#291E3B').enabled(!this.busy).onClick(() => { this.settings = true })
+          Button('导入 WAV').height(50).backgroundColor('#291E3B').fontColor('#E4EAF0')
             .enabled(!this.busy).onClick(() => { this.run() })
         }
         if (this.live && this.history.length > 0) {
           Button(this.reviewing ? '返回实时' : '字幕回看').height(50)
-            .backgroundColor('#212932').fontColor('#E4EAF0').onClick(() => { this.reviewing = !this.reviewing; this.wake() })
+            .backgroundColor('#291E3B').fontColor('#E4EAF0').onClick(() => { this.reviewing = !this.reviewing; this.wake() })
         }
         Button(this.live ? '暂停监听' : (this.busy ? '处理中…' : '开始监听'))
-          .height(50).layoutWeight(1).backgroundColor('#71E0BF').fontColor('#071D19')
+          .height(50).layoutWeight(1).backgroundColor('#FF9ED2').fontColor('#280A25')
           .enabled(!this.busy).onClick(() => {
             if (this.live) this.stop('已暂停，点击继续监听')
             else this.start()
@@ -553,7 +676,7 @@ struct Index {
       right: this.wide ? 44 : 14, bottom: this.wide ? 10 : 24 })
     .onAreaChange((oldArea: Area, area: Area) => { this.layout(Number(area.width) > Number(area.height)) })
     .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down && this.wide) this.wake() })
-    .backgroundColor('#000000')
+    .backgroundColor(this.live || this.lines.length > 0 ? '#000000' : '#110A20')
   }
 }
 

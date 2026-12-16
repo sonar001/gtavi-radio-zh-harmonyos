@@ -2,7 +2,7 @@
 
 用鸿蒙手机做第二块字幕屏。玩 GTA VI 时，把手机放在能听到游戏外放的位置，应用会在本机匹配音频，跟随游戏进度显示中文或中英双语字幕。也可以横放手机全屏阅读，或把字幕发送到同一局域网中的浏览器。
 
-这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.0 开发测试版**。
+这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.1 开发测试版**。
 
 ## 功能与范围
 
@@ -21,6 +21,12 @@
 | [sonar001](https://github.com/sonar001) | 鸿蒙版移植与维护，使用 ArkTS 和 ArkUI 实现界面，适配音频采集、C++ 接口、横屏显示和构建流程 |
 
 感谢原作者与字幕社区的积累。上游 [Veyra 授权声明](https://github.com/liusihang/Veyra-LocalizationPlus/blob/HEAD/NOTICE.md) 标明其程序使用 GPL-3.0-only。Android 版及各资源包的再分发授权仍待核实。本仓库目前用于私有开发，尚未为整个移植版指定统一许可证。
+
+## 隐私与使用说明
+
+[隐私政策](entry/src/main/resources/rawfile/policies/privacy.txt) · [权限说明](entry/src/main/resources/rawfile/policies/permissions.txt) · [用户协议](entry/src/main/resources/rawfile/policies/terms.txt)
+
+首次启动时可以离线查阅以上文档，之后从「设置 → 关于」进入。应用内版本号读取自安装包。仓库公开且启用 Issues 后，将 `Index.ets` 中的 `PUBLIC_ISSUES` 改为 `true`。如仓库迁移，请同时更新 `REPOSITORY`。
 
 ## 首次运行
 

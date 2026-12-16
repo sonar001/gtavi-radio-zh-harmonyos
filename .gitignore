@@ -7,6 +7,7 @@
 local.properties
 entry/src/main/resources/rawfile/*
 !entry/src/main/resources/rawfile/licenses/
+!entry/src/main/resources/rawfile/policies/
 *.p12
 *.p7b
 *.cer

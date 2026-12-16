@@ -1,4 +1,4 @@
-import { fileIo as fs } from '@kit.CoreFileKit'
+import { fileIo as fs, statfs } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 
@@ -13,6 +13,30 @@ export async function readText(context: common.Context, name: string): Promise<s
   return util.TextDecoder.create('utf-8').decodeToString(data)
 }
 
+interface IndexJob { pack: Pack; path: string; prefix: string }
+
+async function installAll(context: common.Context, jobs: IndexJob[], progress: (text: string) => void): Promise<void> {
+  let bytes = 0
+  for (const job of jobs) {
+    if (fs.accessSync(job.path) && fs.statSync(job.path).size === job.pack.size) continue
+    const temp = job.path + '.part'
+    if (fs.accessSync(temp)) fs.unlinkSync(temp)
+    bytes += job.pack.size
+  }
+  if (bytes === 0) return
+  const mib = 1024 * 1024
+  const required = bytes + 16 * mib
+  const free = await statfs.getFreeSize(context.filesDir)
+  if (free < required) {
+    throw new Error('空间不足，还需腾出 ' + Math.ceil((required - free) / mib) +
+      ' MiB，或在设置中关闭暂不用的识别库')
+  }
+  progress('准备本地索引 · ' + Math.ceil(bytes / mib) + ' MiB')
+  for (const job of jobs) {
+    await install(context, job.pack, job.path, job.prefix, progress)
+  }
+}
+
 async function install(context: common.Context, pack: Pack, path: string, prefix: string,
   progress: (text: string) => void): Promise<void> {
   if (fs.accessSync(path) && fs.statSync(path).size === pack.size) return
@@ -25,6 +49,9 @@ async function install(context: common.Context, pack: Pack, path: string, prefix
       if (fs.writeSync(file.fd, chunk.buffer) !== chunk.byteLength) throw new Error('存储空间不足')
     }
     if (fs.statSync(file.fd).size !== pack.size) throw new Error('指纹库数据不完整')
+  } catch (err) {
+    if (fs.accessSync(temp)) fs.unlinkSync(temp)
+    throw new Error((err as Error).message || '无法写入索引，请检查存储空间')
   } finally {
     fs.closeSync(file)
   }
@@ -45,16 +72,17 @@ export class Library {
     if (!options.enabled.includes(true)) throw new Error('请至少开启一个识别库')
     const packs = JSON.parse(await readText(context, 'packs.json')) as Pack[]
     const paths: string[] = []
+    const jobs: IndexJob[] = []
     for (const pack of packs) {
       if (!options.enabled[paths.length]) {
         paths.push('-')
         continue
       }
       const path = context.filesDir + '/' + pack.name + '-' + pack.version + '.bin'
-      await install(context, pack, path, pack.name + '/index-', progress)
+      jobs.push({ pack: pack, path: path, prefix: pack.name + '/index-' })
       if (pack.name === 'npc') {
         const dialog: Pack = { name: 'dialog', version: pack.version, parts: 1, size: 1887584 }
-        await install(context, dialog, path + '.dialog', 'npc/dialog-', progress)
+        jobs.push({ pack: dialog, path: path + '.dialog', prefix: 'npc/dialog-' })
       }
       paths.push(path)
     }
@@ -64,12 +92,15 @@ export class Library {
       const dir = context.filesDir + '/police-' + police.version
       if (!fs.accessSync(dir)) fs.mkdirSync(dir)
       for (const file of police.files) {
-        await install(context, file, dir + '/' + file.name, 'police/' + file.name + '-', progress)
+        jobs.push({ pack: file, path: dir + '/' + file.name, prefix: 'police/' + file.name + '-' })
       }
+      await installAll(context, jobs, progress)
       const bank = await context.resourceManager.getRawFd(waveName)
       this.opened = true
       if (bank.length !== police.waveSize) throw new Error('警用波形库大小不符')
       paths.push(dir, bank.fd + ' ' + bank.offset + ' ' + bank.length)
+    } else {
+      await installAll(context, jobs, progress)
     }
     return paths.join('\n')
   }
