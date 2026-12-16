@@ -3,7 +3,7 @@ import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { taskpool } from '@kit.ArkTS'
 import { abilityAccessCtrl, common } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
-import { loadTrack, Library, Track, Options } from '../Library'
+import { readText, loadTrack, Library, Track, Options } from '../Library'
 import { Microphone, Match } from '../Microphone'
 import { scan } from 'libradio.so'
 
@@ -109,6 +109,9 @@ struct Index {
   @State wide: boolean = false
 
   @State controls: boolean = true
+  @State about: boolean = false
+  @State documentTitle: string = ''
+  @State documentText: string = ''
   @State settings: boolean = false
   @State kind: number = 0
   private hideTimer: number = -1
@@ -167,6 +170,12 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.documentTitle) {
+      this.documentTitle = ''
+      this.documentText = ''
+      return true
+    }
+    if (this.about) { this.about = false; return true }
     if (this.settings) {
       if (!this.radio && !this.music && !this.npc && !this.police) this.radio = true
       this.settings = false
@@ -331,11 +340,101 @@ struct Index {
     }
   }
 
+  private async showLicense(title: string, file: string): Promise<void> {
+    this.documentTitle = title
+    this.documentText = '正在读取…'
+    try {
+      const content = await readText(this.getUIContext().getHostContext()!, 'licenses/' + file)
+      if (this.documentTitle === title) this.documentText = content
+    } catch {
+      if (this.documentTitle === title) this.documentText = '无法读取许可文件，请返回后重试。'
+    }
+  }
+
+  @Builder
+  pageHeader(title: string) {
+    Row({ space: 12 }) {
+      Button('返回').backgroundColor('#212932').fontColor('#71E0BF').onClick(() => { this.onBackPress() })
+      Text(title).fontSize(19).fontColor(Color.White).layoutWeight(1)
+    }.width('100%')
+  }
+
+  @Builder
+  licensePage() {
+    this.pageHeader(this.documentTitle)
+    Scroll() {
+      Column() {
+        ForEach(this.documentText.split('\n\n'), (part: string) => {
+          Text(part.trim()).fontSize(15).lineHeight(22).fontColor('#DBE4EE')
+            .width('100%').margin({ bottom: 14 }).copyOption(CopyOptions.LocalDevice)
+        }, (part: string, index: number) => index.toString() + part.slice(0, 32))
+      }.width('100%').padding(10)
+    }.layoutWeight(1).width('100%')
+  }
+
+  @Builder
+  notice(title: string, detail: string, url: string) {
+    Column({ space: 6 }) {
+      Hyperlink(url, title + ' ↗').color('#71E0BF')
+      Text(detail).fontSize(15).lineHeight(22).fontColor('#DBE4EE')
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14)
+      .backgroundColor('#151C24').borderRadius(14)
+  }
+
+  @Builder
+  licenseButton(title: string, file: string) {
+    Button(title).width('100%').backgroundColor('#212932').fontColor('#DBE4EE')
+      .onClick(() => { this.showLicense(title, file) })
+  }
+
+  @Builder
+  aboutPage() {
+    this.pageHeader('关于电台字幕')
+    Scroll() {
+      Column({ space: 12 }) {
+        Text('HarmonyOS 版 · sonar001 移植与维护').fontSize(16).fontColor(Color.White)
+        Text('非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。')
+          .fontSize(14).fontColor('#ACB9CB')
+        Text('上游项目与鸣谢').fontSize(19).fontColor(Color.White)
+        this.notice('Android 原版 · cuicui-V5',
+          '鸿蒙版沿用并修改了原版的 C++ 识别引擎。基于提交 daf9fef，原仓库未明确标注覆盖全部新增代码的许可证。',
+          'https://github.com/cuicui-V5/gtavi-radio-zh-android/tree/daf9fef2344a8ef387abcc2bb41b014eb4e6d1a6')
+        this.notice('Veyra · liusihang 与贡献者',
+          '感谢 Richard Lew（liusihang）、Likely7、zeke-chin 及社区贡献者提供 GameSub 识别逻辑、指纹数据库和歌词排版。Veyra 程序采用 GPL-3.0-only。',
+          'https://github.com/liusihang/Veyra-LocalizationPlus')
+        this.notice('GTAVI-Radio-ZH · 字幕社区',
+          '感谢参与电台、音乐、NPC 对话与警用调度字幕听译、校对和润色的贡献者。字幕、歌词、音频及数据库的再分发权限需另行确认。',
+          'https://github.com/liusihang/GTAVI-Radio-ZH')
+        this.notice('audfprint · MIT',
+          '声学指纹提取基于 Dan Ellis 的工作。版权归 Dan Ellis、Columbia University 和 Google 所有。',
+          'https://github.com/dpwe/audfprint')
+        this.notice('zlib · Zlib',
+          'Jean-loup Gailly 与 Mark Adler 开发的数据压缩库，用于解压警用电台数据。',
+          'https://zlib.net/')
+        this.notice('OpenHarmony N-API · Apache-2.0',
+          '通过系统接口连接 ArkTS 与 C++。此处列出 OpenHarmony 上游实现的许可。',
+          'https://github.com/openharmony/arkui_napi')
+        Text('开源许可与声明').fontSize(19).fontColor(Color.White)
+        Text('分发受 GPLv3 覆盖的修改版时，须按 GPLv3 许可整个受覆盖的作品。分发可执行文件时，还须按第 6 条提供对应源码。此处列出上游许可，不代表所有第三方资源都按 GPL 授权。')
+          .fontSize(15).lineHeight(22).fontColor('#DBE4EE')
+        this.licenseButton('GNU GPL v3.0', 'LICENSE')
+        this.licenseButton('Veyra 版权与附加许可', 'NOTICE.md')
+        this.licenseButton('MIT · audfprint', 'LICENSE-audfprint')
+        this.licenseButton('Zlib · zlib', 'zlib.txt')
+        this.licenseButton('Apache License 2.0', 'Apache-2.0.txt')
+      }.alignItems(HorizontalAlign.Start).width('100%').padding(8)
+    }.layoutWeight(1).width('100%')
+  }
+
   @Builder
   preferences() {
     Scroll() {
       Column({ space: 14 }) {
-        Text('识别设置').fontColor(Color.White).fontSize(22)
+        Row() {
+          Text('识别设置').fontColor(Color.White).fontSize(22).layoutWeight(1)
+          Button('关于').backgroundColor('#212932').fontColor('#71E0BF')
+            .onClick(() => { this.about = true })
+        }.width('100%')
         Row({ space: 8 }) {
           Button('电台').backgroundColor(this.radio ? '#257861' : '#30343B').onClick(() => { this.radio = !this.radio })
           Button('音乐').backgroundColor(this.music ? '#257861' : '#30343B').onClick(() => { this.music = !this.music })
@@ -368,7 +467,11 @@ struct Index {
 
   build() {
     Column({ space: this.wide ? 5 : 10 }) {
-      if (this.settings) {
+      if (this.documentTitle) {
+        this.licensePage()
+      } else if (this.about) {
+        this.aboutPage()
+      } else if (this.settings) {
         this.preferences()
       } else {
       if (this.controls) {

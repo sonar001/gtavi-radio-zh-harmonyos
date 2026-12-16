@@ -8,7 +8,7 @@ interface Pack { name: string; version: string; parts: number; size: number }
 interface PolicePack { version: string; files: Pack[]; waveSize: number }
 export interface Options { enabled: boolean[]; sensitivity: number; gain: number; silence: number }
 
-async function readText(context: common.Context, name: string): Promise<string> {
+export async function readText(context: common.Context, name: string): Promise<string> {
   const data = await context.resourceManager.getRawFileContent(name)
   return util.TextDecoder.create('utf-8').decodeToString(data)
 }
