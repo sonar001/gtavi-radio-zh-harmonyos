@@ -20,7 +20,7 @@
 | 字幕社区贡献者 | 听译、校对与润色，让游戏中的电台和街头对话有了可读的中文字幕 |
 | [sonar001](https://github.com/sonar001) | 鸿蒙版移植与维护，使用 ArkTS 和 ArkUI 实现界面，适配音频采集、C++ 接口、横屏显示和构建流程 |
 
-感谢原作者与字幕社区的积累。上游 [Veyra 授权声明](https://github.com/liusihang/Veyra-LocalizationPlus/blob/HEAD/NOTICE.md) 标明其程序使用 GPL-3.0-only。Android 版及各资源包的再分发授权仍待核实。各组件的许可与声明见文末链接。整个移植版的统一许可尚待确认。
+感谢原作者与字幕社区的积累。上游 [Veyra 授权声明](https://github.com/liusihang/Veyra-LocalizationPlus/blob/HEAD/NOTICE.md) 标明其程序使用 GPL-3.0-only。鸿蒙版已获得 Android 原版作者 cuicui-V5 的授权。资源包内属于其他权利人的内容，按各自的授权条款使用和分发。各组件的许可与声明见文末链接。整个移植版的统一许可尚待确认。
 
 ## 隐私与使用说明
 

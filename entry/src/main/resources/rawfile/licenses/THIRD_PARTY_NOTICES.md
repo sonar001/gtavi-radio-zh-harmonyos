@@ -12,7 +12,7 @@ https://github.com/cuicui-V5/gtavi-radio-zh-android/tree/daf9fef2344a8ef387abcc2
 
 鸿蒙版的 entry/src/main/cpp/core 来自上述版本。保留了音频指纹提取、索引、降噪、对话识别、重采样与轨道跟踪代码。sonar001 于 2026-12-16 修改了 police_matcher.cpp、police_matcher.hpp、recognition_session.cpp 和 recognition_session.hpp，适配警用资源读取和识别会话。另实现了鸿蒙端音频输入、N-API 桥接、ArkUI 页面、局域网字幕和资源准备脚本。
 
-该提交未见覆盖 Android 版全部新增代码的统一许可。感谢 cuicui-V5 提供源码及开发资料。此声明没有授予额外的分发权。
+鸿蒙版已获 Android 原作者 cuicui-V5 授权。感谢 cuicui-V5 提供源码及开发资料。相关代码按原作者授予的范围使用，各组件另有许可声明的，适用相应条款。
 
 二、Veyra / GameSub
 

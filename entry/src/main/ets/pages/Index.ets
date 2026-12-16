@@ -537,7 +537,7 @@ struct Index {
           .fontSize(14).fontColor('#ACB9CB')
         Text('上游项目与鸣谢').fontSize(19).fontColor(Color.White)
         this.notice('Android 原版 · cuicui-V5',
-          '鸿蒙版沿用并修改了原版的 C++ 识别引擎。基于提交 daf9fef，原仓库未明确标注覆盖全部新增代码的许可证。',
+          '鸿蒙版沿用并修改了原版的 C++ 识别引擎。基于提交 daf9fef，已获 Android 原作者 cuicui-V5 授权。',
           'https://github.com/cuicui-V5/gtavi-radio-zh-android/tree/daf9fef2344a8ef387abcc2bb41b014eb4e6d1a6')
         this.notice('Veyra · liusihang 与贡献者',
           '感谢 Richard Lew（liusihang）、Likely7、zeke-chin 及社区贡献者提供 GameSub 识别逻辑、指纹数据库和歌词排版。Veyra 程序采用 GPL-3.0-only。',
