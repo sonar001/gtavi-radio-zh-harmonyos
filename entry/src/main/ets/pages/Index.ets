@@ -128,7 +128,8 @@ struct Index {
   @State diagnostic: string = ''
   private library: Library = new Library(this.getUIContext().getHostContext()!)
   @State wide: boolean = false
-  @State rotationMode: window.Orientation = window.Orientation.AUTO_ROTATION
+  @State rotationMode: window.Orientation = window.Orientation.PORTRAIT
+  @State rotationReady: boolean = false
   @State rotationPending: boolean = false
   @State rotationHint: string = ''
   private rotationHintTimer: number = -1
@@ -181,25 +182,32 @@ struct Index {
     window.getLastWindow(this.getUIContext().getHostContext()!).then((win: window.Window) => {
       this.display = win
       if (this.wide) this.updateBars()
-      this.orientation(window.Orientation.AUTO_ROTATION)
+      this.rotationReady = true
+      this.orientation(window.Orientation.PORTRAIT)
     }).catch(() => { this.status = '窗口初始化失败' })
   }
 
-  private async orientation(mode: window.Orientation, showFeedback: boolean = false): Promise<void> {
+  private async orientation(mode: window.Orientation, feedback: string = ''): Promise<void> {
     if (!this.display || this.rotationPending) return
     this.rotationPending = true
     try {
       await this.display.setPreferredOrientation(mode)
       this.rotationMode = mode
-      if (showFeedback) {
-        this.showRotationHint(mode === window.Orientation.AUTO_ROTATION ? '已跟随设备方向，转动手机即可切换横竖屏' :
-          (mode === window.Orientation.PORTRAIT ? '已切换为竖屏' : '已切换为横屏全屏'))
-      }
+      if (feedback) this.showRotationHint(feedback)
     } catch {
       this.showRotationHint('无法切换屏幕方向，请退出分屏后重试')
     } finally {
       this.rotationPending = false
     }
+  }
+
+  private toggleAutoRotation(): void {
+    if (this.rotationMode !== window.Orientation.AUTO_ROTATION) {
+      this.orientation(window.Orientation.AUTO_ROTATION, '自动旋转已开启，转动手机即可切换横竖屏')
+      return
+    }
+    const mode = this.wide ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT
+    this.orientation(mode, this.wide ? '自动旋转已关闭，保持横屏' : '自动旋转已关闭，保持竖屏')
   }
 
   private showRotationHint(message: string): void {
@@ -636,16 +644,16 @@ struct Index {
       Row({ space: 5 }) {
         Button(this.wide ? '退出全屏' : '横屏全屏')
           .fontSize(13).height(36).padding({ left: 6, right: 6 }).layoutWeight(1)
-          .backgroundColor('#291E3B').enabled(!this.rotationPending).onClick(() => {
-            this.orientation(this.wide ? window.Orientation.PORTRAIT :
-              window.Orientation.AUTO_ROTATION_LANDSCAPE, true)
+          .backgroundColor('#291E3B').enabled(this.rotationReady && !this.rotationPending).onClick(() => {
+            this.orientation(this.wide ? window.Orientation.PORTRAIT : window.Orientation.LANDSCAPE,
+              this.wide ? '已切换为竖屏' : '已切换为横屏全屏')
           })
         Button(this.rotationMode === window.Orientation.AUTO_ROTATION ? '自动旋转 ✓' : '自动旋转')
           .height(36).fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
           .backgroundColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#FF9ED2' : '#291E3B')
           .fontColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#280A25' : '#D7E0E9')
-          .enabled(!this.rotationPending)
-          .onClick(() => { this.orientation(window.Orientation.AUTO_ROTATION, true) })
+          .enabled(this.rotationReady && !this.rotationPending)
+          .onClick(() => { this.toggleAutoRotation() })
         Button(this.bilingual ? '双语' : '中文').onClick(() => { this.bilingual = !this.bilingual })
           .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
           .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
