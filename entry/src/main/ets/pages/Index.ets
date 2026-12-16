@@ -253,7 +253,7 @@ struct Index {
       const permission = await abilityAccessCtrl.createAtManager()
         .requestPermissionsFromUser(context, ['ohos.permission.MICROPHONE'])
       if (permission.authResults[0] !== 0) {
-        this.status = '请在系统设置中允许电台字幕使用麦克风'
+        this.status = '请在系统设置中允许德法六号电台字幕使用麦克风'
         return
       }
       if (epoch !== this.epoch) return
@@ -464,7 +464,7 @@ struct Index {
     Scroll() {
       Column({ space: 12 }) {
         Image($r('app.media.app_icon')).width(82).height(82).borderRadius(24)
-        Text('电台字幕').fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
+        Text('德法六号电台字幕').fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
         Text('听游戏外放，看双语字幕').fontColor('#FFB4DB').fontSize(17)
         Column({ space: 16 }) {
           this.tip('01   选择声音来源', '将手机靠近音箱，点击「开始监听」后授权麦克风。也可免授权导入 3 至 60 秒的 WAV。')
@@ -495,13 +495,13 @@ struct Index {
 
   @Builder
   aboutPage() {
-    this.pageHeader('关于电台字幕')
+    this.pageHeader('关于德法六号电台字幕')
     Scroll() {
       Column({ space: 12 }) {
         Row({ space: 14 }) {
           Image($r('app.media.app_icon')).width(64).height(64).borderRadius(16)
           Column({ space: 6 }) {
-            Text('电台字幕  ' + this.version).fontSize(20).fontColor(Color.White)
+            Text('德法六号电台字幕  ' + this.version).fontSize(20).fontColor(Color.White)
             Text('HarmonyOS · sonar001 移植与维护').fontSize(14).fontColor('#FFB4DB')
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         }.width('100%')
@@ -536,9 +536,14 @@ struct Index {
         this.notice('OpenHarmony N-API · Apache-2.0',
           '通过系统接口连接 ArkTS 与 C++。此处列出 OpenHarmony 上游实现的许可。',
           'https://github.com/openharmony/arkui_napi')
+        this.notice('LLVM · libc++',
+          '安装包随附鸿蒙 SDK 提供的 C++ 运行库。下方保留 LLVM 许可、例外和第三方声明。',
+          'https://llvm.org/')
         Text('开源许可与声明').fontSize(19).fontColor(Color.White)
         Text('分发受 GPLv3 覆盖的修改版时，须按 GPLv3 许可整个受覆盖的作品。分发可执行文件时，还须按第 6 条提供对应源码。此处列出上游许可，不代表所有第三方资源都按 GPL 授权。')
           .fontSize(15).lineHeight(22).fontColor('#DBE4EE')
+        this.documentButton('第三方组件与修改说明', 'licenses/THIRD_PARTY_NOTICES.md')
+        this.documentButton('LLVM · C++ 运行库', 'licenses/LLVM-NOTICE.txt')
         this.documentButton('GNU GPL v3.0', 'licenses/LICENSE')
         this.documentButton('Veyra 版权与附加许可', 'licenses/NOTICE.md')
         this.documentButton('MIT · audfprint', 'licenses/LICENSE-audfprint')

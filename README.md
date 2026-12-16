@@ -1,8 +1,8 @@
-# 电台字幕 · HarmonyOS
+# 德法六号电台字幕 · HarmonyOS
 
 用鸿蒙手机做第二块字幕屏。玩 GTA VI 时，把手机放在能听到游戏外放的位置，应用会在本机匹配音频，跟随游戏进度显示中文或中英双语字幕。也可以横放手机全屏阅读，或把字幕发送到同一局域网中的浏览器。
 
-这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.1 开发测试版**。
+这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.2 开发测试版**。
 
 ## 功能与范围
 
@@ -30,7 +30,7 @@
 
 ## 首次运行
 
-安装已在本机签名并包含资源的 HAP，打开「电台字幕」。建议预留至少 1 GB 额外空间用于初始化索引。下文的设备名和包名供开发调试使用。
+安装已在本机签名并包含资源的 HAP，打开「德法六号电台字幕」。建议预留至少 1 GB 额外空间用于初始化索引。下文的设备名和包名供开发调试使用。
 
 用 DevEco Studio 打开本目录。选择 entry 和 GTAVIRadio 模拟器，点击 Debug，或使用 Attach to Process 连接 com.gtaviradio.subtitles。完整包约 2.39 GB，建议模拟器数据盘至少 16 GB。真机安装需要签名描述文件覆盖目标设备。
 
@@ -45,7 +45,7 @@
 
 ## 构建
 
-使用 Windows、DevEco Studio 26.0.1、HarmonyOS SDK 26.0.1 和 Python 3。若 Studio 安装位置不同，先修改 [环境检查脚本](tools/Check-HarmonyEnvironment.ps1) 中的 StudioPath 默认值。真机调试需在 DevEco Studio 为目标设备配置自己的签名。
+使用 Windows、DevEco Studio 26.0.1、HarmonyOS SDK 26.0.1 和 Python 3.11 或以上版本。若 Studio 安装位置不同，先修改 [环境检查脚本](tools/Check-HarmonyEnvironment.ps1) 中的 StudioPath 默认值。真机调试需在 DevEco Studio 为目标设备配置自己的签名。
 
 仓库仅保存源码和资源处理脚本。构建前请自行准备有权使用的资源，按以下目录放置。
 
@@ -56,3 +56,7 @@
 - 将同一资源版本的 police_pack.zip 放入 resources 根目录，首次构建时脚本核对 SHA-256 并生成警用资源。
 
 运行 `tools/Build-Harmony.ps1`。APP 位于 `build/outputs/default/`，调试 HAP 位于 `entry/build/default/outputs/default/`。本地签名配置和生成的资源不入库。
+
+## 发布与许可
+
+[第三方声明与修改记录](entry/src/main/resources/rawfile/licenses/THIRD_PARTY_NOTICES.md) · [源码交付与构建核对](SOURCE.md)
