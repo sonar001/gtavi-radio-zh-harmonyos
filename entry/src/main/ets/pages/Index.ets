@@ -177,6 +177,7 @@ struct Index {
     }
     window.getLastWindow(this.getUIContext().getHostContext()!).then((win: window.Window) => {
       this.display = win
+      if (this.wide) this.updateBars()
       this.orientation(window.Orientation.AUTO_ROTATION)
     }).catch(() => { this.status = '窗口初始化失败' })
   }
@@ -194,10 +195,13 @@ struct Index {
     if (this.wide === wide) return
     this.wide = wide
     this.wake()
+    await this.updateBars()
+  }
+
+  private async updateBars(): Promise<void> {
     try {
-      await this.display?.setWindowLayoutFullScreen(wide)
-      if (wide) await this.display?.setWindowSystemBarEnable([])
-      else await this.display?.setWindowSystemBarEnable(['status', 'navigation'])
+      await this.display?.setWindowLayoutFullScreen(this.wide)
+      await this.display?.setWindowSystemBarEnable(this.wide ? [] : ['status', 'navigation'])
     } catch {
       this.status = '当前设备不支持隐藏系统栏'
     }
@@ -584,6 +588,17 @@ struct Index {
   }
 
   build() {
+    Stack() {
+      // Only the backdrop extends behind the system bars and camera cutout.
+      Column().width('100%').height('100%')
+        .backgroundColor(this.live || this.lines.length > 0 ? '#000000' : '#110A20')
+        .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
+      this.pageContent()
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  pageContent() {
     Column({ space: this.wide ? 5 : 10 }) {
       if (this.documentTitle) {
         this.documentPage()
@@ -676,7 +691,6 @@ struct Index {
       right: this.wide ? 44 : 14, bottom: this.wide ? 10 : 24 })
     .onAreaChange((oldArea: Area, area: Area) => { this.layout(Number(area.width) > Number(area.height)) })
     .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down && this.wide) this.wake() })
-    .backgroundColor(this.live || this.lines.length > 0 ? '#000000' : '#110A20')
   }
 }
 
