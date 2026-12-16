@@ -2,7 +2,7 @@
 
 鸿蒙移植与维护：sonar001
 修改日期：2026-12-16
-版本：0.1.2（开发测试版）
+版本：0.1.3（开发测试版）
 项目地址：https://github.com/sonar001/gtavi-radio-zh-harmonyos
 
 一、Android 原版

@@ -10,7 +10,6 @@ import { scan } from 'libradio.so'
 
 const AUTHOR = 'https://github.com/sonar001'
 const REPOSITORY = AUTHOR + '/gtavi-radio-zh-harmonyos'
-const PUBLIC_ISSUES: boolean = false
 
 interface Hit { lib: number; id: number; pos: number; time: number }
 interface Line { time: number; zh: string; en: string }
@@ -129,6 +128,10 @@ struct Index {
   @State diagnostic: string = ''
   private library: Library = new Library(this.getUIContext().getHostContext()!)
   @State wide: boolean = false
+  @State rotationMode: window.Orientation = window.Orientation.AUTO_ROTATION
+  @State rotationPending: boolean = false
+  @State rotationHint: string = ''
+  private rotationHintTimer: number = -1
 
   @State controls: boolean = true
   @State about: boolean = false
@@ -182,13 +185,28 @@ struct Index {
     }).catch(() => { this.status = '窗口初始化失败' })
   }
 
-  private async orientation(mode: window.Orientation): Promise<void> {
+  private async orientation(mode: window.Orientation, showFeedback: boolean = false): Promise<void> {
+    if (!this.display || this.rotationPending) return
+    this.rotationPending = true
     try {
-      await this.display?.setPreferredOrientation(mode)
-
+      await this.display.setPreferredOrientation(mode)
+      this.rotationMode = mode
+      if (showFeedback) {
+        this.showRotationHint(mode === window.Orientation.AUTO_ROTATION ? '已跟随设备方向，转动手机即可切换横竖屏' :
+          (mode === window.Orientation.PORTRAIT ? '已切换为竖屏' : '已切换为横屏全屏'))
+      }
     } catch {
-      this.status = '当前窗口无法旋转，请退出分屏后重试'
+      this.showRotationHint('无法切换屏幕方向，请退出分屏后重试')
+    } finally {
+      this.rotationPending = false
     }
+  }
+
+  private showRotationHint(message: string): void {
+    clearTimeout(this.rotationHintTimer)
+    this.rotationHint = message
+    this.wake()
+    this.rotationHintTimer = setTimeout(() => { this.rotationHint = '' }, 3000)
   }
 
   private async layout(wide: boolean): Promise<void> {
@@ -240,6 +258,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    clearTimeout(this.rotationHintTimer)
     clearTimeout(this.hideTimer)
     this.onPageHide()
   }
@@ -510,11 +529,10 @@ struct Index {
         this.policyLinks()
         Button('使用指南').width('100%').backgroundColor('#302042').fontColor('#FFD7F0')
           .onClick(() => { this.guide = true })
-        this.notice('鸿蒙版源码仓库', PUBLIC_ISSUES ? 'sonar001/gtavi-radio-zh-harmonyos' :
-          'sonar001/gtavi-radio-zh-harmonyos · 当前为私有仓库，仅授权成员可访问。', REPOSITORY)
-        this.notice(PUBLIC_ISSUES ? '问题反馈 · GitHub Issues' : '开发者主页 · sonar001',
-          PUBLIC_ISSUES ? '反馈时请勿附带个人信息或私人录音。' : '仓库公开并启用 Issues 后可提交反馈。',
-          PUBLIC_ISSUES ? REPOSITORY + '/issues' : AUTHOR)
+        this.notice('代码仓库 · GitHub',
+          '查看鸿蒙版源代码、构建方法及各组件的许可说明。', REPOSITORY)
+        this.notice('问题反馈 · GitHub Issues',
+          '反馈时请勿附带个人信息或私人录音。', REPOSITORY + '/issues')
         Text('非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。')
           .fontSize(14).fontColor('#ACB9CB')
         Text('上游项目与鸣谢').fontSize(19).fontColor(Color.White)
@@ -617,17 +635,27 @@ struct Index {
       if (this.controls) {
       Row({ space: 5 }) {
         Button(this.wide ? '退出全屏' : '横屏全屏')
-          .fontSize(14).height(36).backgroundColor('#291E3B').onClick(() => {
-            this.orientation(this.wide ? window.Orientation.PORTRAIT : window.Orientation.AUTO_ROTATION_LANDSCAPE)
+          .fontSize(13).height(36).padding({ left: 6, right: 6 }).layoutWeight(1)
+          .backgroundColor('#291E3B').enabled(!this.rotationPending).onClick(() => {
+            this.orientation(this.wide ? window.Orientation.PORTRAIT :
+              window.Orientation.AUTO_ROTATION_LANDSCAPE, true)
           })
-        Button('自动').height(36).fontSize(14).backgroundColor('#291E3B')
-          .onClick(() => { this.orientation(window.Orientation.AUTO_ROTATION) })
-        Blank()
+        Button(this.rotationMode === window.Orientation.AUTO_ROTATION ? '自动旋转 ✓' : '自动旋转')
+          .height(36).fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
+          .backgroundColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#FF9ED2' : '#291E3B')
+          .fontColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#280A25' : '#D7E0E9')
+          .enabled(!this.rotationPending)
+          .onClick(() => { this.orientation(window.Orientation.AUTO_ROTATION, true) })
         Button(this.bilingual ? '双语' : '中文').onClick(() => { this.bilingual = !this.bilingual })
           .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
+          .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
         Button('字号 ' + this.captionSize).onClick(() => { this.captionSize = this.captionSize >= 32 ? 20 : this.captionSize + 4 })
           .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
+          .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
       }.width('100%')
+      if (this.rotationHint) {
+        Text(this.rotationHint).fontSize(13).fontColor('#F3D9EF').width('100%')
+      }
       Text(this.status).fontSize(15).fontColor('#FF9ED2').width('100%')
       if (this.live) {
         if (this.debugInfo) { Text(this.diagnostic).fontSize(12).fontColor('#ACB9CB') }

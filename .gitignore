@@ -11,6 +11,8 @@ entry/src/main/resources/rawfile/*
 *.p12
 *.p7b
 *.cer
+*.csr
+*.dpapi
 .appanalyzer/
 *.hap
 *.app

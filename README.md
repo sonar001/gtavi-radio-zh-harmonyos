@@ -2,7 +2,7 @@
 
 用鸿蒙手机做第二块字幕屏。玩 GTA VI 时，把手机放在能听到游戏外放的位置，应用会在本机匹配音频，跟随游戏进度显示中文或中英双语字幕。也可以横放手机全屏阅读，或把字幕发送到同一局域网中的浏览器。
 
-这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.2 开发测试版**。
+这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.3 开发测试版**。
 
 ## 功能与范围
 
@@ -20,13 +20,13 @@
 | 字幕社区贡献者 | 听译、校对与润色，让游戏中的电台和街头对话有了可读的中文字幕 |
 | [sonar001](https://github.com/sonar001) | 鸿蒙版移植与维护，使用 ArkTS 和 ArkUI 实现界面，适配音频采集、C++ 接口、横屏显示和构建流程 |
 
-感谢原作者与字幕社区的积累。上游 [Veyra 授权声明](https://github.com/liusihang/Veyra-LocalizationPlus/blob/HEAD/NOTICE.md) 标明其程序使用 GPL-3.0-only。Android 版及各资源包的再分发授权仍待核实。本仓库目前用于私有开发，尚未为整个移植版指定统一许可证。
+感谢原作者与字幕社区的积累。上游 [Veyra 授权声明](https://github.com/liusihang/Veyra-LocalizationPlus/blob/HEAD/NOTICE.md) 标明其程序使用 GPL-3.0-only。Android 版及各资源包的再分发授权仍待核实。各组件的许可与声明见文末链接。整个移植版的统一许可尚待确认。
 
 ## 隐私与使用说明
 
 [隐私政策](entry/src/main/resources/rawfile/policies/privacy.txt) · [权限说明](entry/src/main/resources/rawfile/policies/permissions.txt) · [用户协议](entry/src/main/resources/rawfile/policies/terms.txt)
 
-首次启动时可以离线查阅以上文档，之后从「设置 → 关于」进入。应用内版本号读取自安装包。仓库公开且启用 Issues 后，将 `Index.ets` 中的 `PUBLIC_ISSUES` 改为 `true`。如仓库迁移，请同时更新 `REPOSITORY`。
+首次启动时可以离线查阅以上文档，之后从「设置 → 关于」进入。应用内版本号读取自安装包。使用问题可提交到 [GitHub Issues](https://github.com/sonar001/gtavi-radio-zh-harmonyos/issues)。请注明应用版本、系统版本和复现步骤，避免附上录音或设备标识。
 
 ## 首次运行
 
@@ -37,7 +37,7 @@
 ## 使用
 
 - 首页点击「开始监听」并允许使用麦克风。第一次会在应用沙箱内准备约 946 MB 的指纹和模板索引。警用波形库直接从安装包读取。切到后台自动暂停。
-- 点「横屏全屏」锁定横屏，点「退出全屏」回到竖屏。点「自动」跟随设备方向。横屏监听时控件会在 3.5 秒后隐藏，轻触画面可恢复。
+- 点「横屏全屏」锁定横屏，点「退出全屏」回到竖屏。点「自动旋转」跟随设备方向，高亮与勾号表示此模式已开启。横屏监听时控件会在 3.5 秒后隐藏，轻触画面可恢复。
 - 「设置」可以切换电台、音乐、NPC 和警用库，调整灵敏度、增益、静音阈值、字幕提前量、警用字幕停留时长及配色。诊断显示音量、计算耗时、轨道编号、票数和位置。
 - 「双语」可切换中文，字号可在 20、24、28、32 之间切换。匹配后可回看最近 80 条字幕。
 - 「导入 WAV」支持 3–60 秒、8–48 kHz、单声道或双声道 PCM16 WAV。显示首个连续匹配片段的字幕，时间以录音起点为零。
