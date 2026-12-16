@@ -26,7 +26,7 @@
 
 [隐私政策](entry/src/main/resources/rawfile/policies/privacy.txt) · [权限说明](entry/src/main/resources/rawfile/policies/permissions.txt) · [用户协议](entry/src/main/resources/rawfile/policies/terms.txt)
 
-首次启动时可以离线查阅以上文档，之后从「设置 → 关于」进入。应用内版本号读取自安装包。使用问题可提交到 [GitHub Issues](https://github.com/sonar001/gtavi-radio-zh-harmonyos/issues)。请注明应用版本、系统版本和复现步骤，避免附上录音或设备标识。
+首次启动时可以离线查阅以上文档，之后从「设置 → 关于」进入。应用内版本号读取自安装包。使用问题可提交到 [GitHub Issues](https://github.com/sonar001/gtavi-radio-zh-harmonyos/issues) 或发送邮件至 18624603721@163.com。请注明应用版本、系统版本和复现步骤，避免附上录音、设备标识或其他个人信息。
 
 ## 首次运行
 

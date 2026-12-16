@@ -465,6 +465,16 @@ struct Index {
   }
 
   @Builder
+  emailFeedback() {
+    Column({ space: 6 }) {
+      Hyperlink('问题反馈 · 邮箱 18624603721@163.com', 'mailto:18624603721@163.com').color('#FF9ED2')
+      Text('反馈时请注明应用版本、设备型号和复现步骤，请勿发送录音、证件或其他个人信息。')
+        .fontSize(15).lineHeight(22).fontColor('#DBE4EE')
+    }.alignItems(HorizontalAlign.Start).width('100%').padding(14)
+      .backgroundColor('#151C24').borderRadius(14)
+  }
+
+  @Builder
   documentButton(title: string, file: string) {
     Button(title).width('100%').backgroundColor('#291E3B').fontColor('#DBE4EE')
       .onClick(() => { this.showDocument(title, file) })
@@ -545,6 +555,7 @@ struct Index {
           '查看鸿蒙版源代码、构建方法及各组件的许可说明。', REPOSITORY)
         this.notice('问题反馈 · GitHub Issues',
           '反馈时请勿附带个人信息或私人录音。', REPOSITORY + '/issues')
+        this.emailFeedback()
         Text('非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。')
           .fontSize(14).fontColor('#ACB9CB')
         Text('上游项目与鸣谢').fontSize(19).fontColor(Color.White)
@@ -753,5 +764,4 @@ struct Index {
     .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down && this.wide) this.wake() })
   }
 }
-
 
