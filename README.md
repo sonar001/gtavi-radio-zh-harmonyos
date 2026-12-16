@@ -32,7 +32,7 @@
 
 安装已在本机签名并包含资源的 HAP，打开「罪城电台字幕」。建议预留至少 1 GB 额外空间用于初始化索引。下文的设备名和包名供开发调试使用。
 
-用 DevEco Studio 打开本目录。选择 entry 和 GTAVIRadio 模拟器，点击 Debug，或使用 Attach to Process 连接 com.zuichengradio.subtitles。完整包约 2.39 GB，建议模拟器数据盘至少 16 GB。真机安装需要签名描述文件覆盖目标设备。
+用 DevEco Studio 打开本目录。选择 entry 和 GTAVIRadio 模拟器，点击 Debug，或使用 Attach to Process 连接 com.gtaviradio.subtitles。完整包约 2.39 GB，建议模拟器数据盘至少 16 GB。真机安装需要签名描述文件覆盖目标设备。
 
 ## 使用
 
