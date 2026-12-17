@@ -9,7 +9,7 @@ export default class EntryAbility extends UIAbility {
   private async loadWindow(stage: window.WindowStage): Promise<void> {
     const main = stage.getMainWindowSync()
     try {
-      await main.setWindowLayoutFullScreen(false)
+      await main.setWindowLayoutFullScreen(true)
       await main.setWindowSystemBarProperties({
         statusBarColor: '#00000000', navigationBarColor: '#00000000',
         statusBarContentColor: '#FFFFFF', navigationBarContentColor: '#FFFFFF'

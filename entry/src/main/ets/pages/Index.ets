@@ -17,6 +17,9 @@ interface Line { time: number; zh: string; en: string }
 // GTA VI 标志中的霓虹洋红，用于识别设置里的按钮与滑块
 const GTA6_PINK = '#FF4CB9'
 const GTA6_INK = '#280A25'
+// A hidden gesture bar can report zero inset on unfolded devices.
+// Huawei requires at least 28 vp below fixed buttons even in that state.
+const MIN_BUTTON_CLEARANCE_VP = 32
 
 @Concurrent
 function analyze(path: string, uri: string): string {
@@ -48,6 +51,13 @@ PersistentStorage.persistProp('silence', -65)
 PersistentStorage.persistProp('delay', 0)
 PersistentStorage.persistProp('hold', 4)
 PersistentStorage.persistProp('colors', true)
+
+// Keep interactive content in ArkUI's safe area. Only the backdrop bleeds into the bars.
+@Styles
+function fullPage() {
+  .width('100%').height('100%')
+    .transition(TransitionEffect.OPACITY.animation({ duration: 420, curve: Curve.Linear }))
+}
 
 @Entry
 @Component
@@ -176,6 +186,28 @@ struct Index {
     }
   }
 
+  @State safeTop: number = 36
+  @State safeBottom: number = 24
+  @State safeLeft: number = 0
+  @State safeRight: number = 0
+
+  private refreshInsets = (): void => {
+    const win = this.display
+    if (!win) return
+    try {
+      const system = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM)
+      const cutout = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_CUTOUT)
+      const nav = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR)
+      const ui = this.getUIContext()
+      this.safeTop = ui.px2vp(Math.max(system.topRect.height, cutout.topRect.height))
+      this.safeBottom = ui.px2vp(Math.max(system.bottomRect.height, cutout.bottomRect.height, nav.bottomRect.height))
+      this.safeLeft = ui.px2vp(Math.max(system.leftRect.width, cutout.leftRect.width, nav.leftRect.width))
+      this.safeRight = ui.px2vp(Math.max(system.rightRect.width, cutout.rightRect.width, nav.rightRect.width))
+    } catch {
+      console.warn('Window insets unavailable')
+    }
+  }
+
   aboutToAppear(): void {
     try {
       this.consent = preferences.getPreferencesSync(this.getUIContext().getHostContext()!, { name: 'onboarding' })
@@ -185,6 +217,8 @@ struct Index {
     }
     window.getLastWindow(this.getUIContext().getHostContext()!).then((win: window.Window) => {
       this.display = win
+      this.refreshInsets()
+      win.on('avoidAreaChange', this.refreshInsets)
       if (this.wide) this.updateBars()
       this.rotationReady = true
       this.orientation(window.Orientation.PORTRAIT)
@@ -226,11 +260,11 @@ struct Index {
     this.wide = wide
     this.wake()
     await this.updateBars()
+    this.refreshInsets()
   }
 
   private async updateBars(): Promise<void> {
     try {
-      await this.display?.setWindowLayoutFullScreen(this.wide)
       await this.display?.setWindowSystemBarEnable(this.wide ? [] : ['status', 'navigation'])
     } catch {
       this.status = '当前设备不支持隐藏系统栏'
@@ -270,6 +304,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.display?.off('avoidAreaChange', this.refreshInsets)
     clearTimeout(this.rotationHintTimer)
     clearTimeout(this.hideTimer)
     this.onPageHide()
@@ -452,7 +487,7 @@ struct Index {
             .width('100%').margin({ bottom: 14 }).copyOption(CopyOptions.LocalDevice)
         }, (part: string, index: number) => index.toString() + part.slice(0, 32))
       }.width('100%').padding(10)
-    }.layoutWeight(1).width('100%')
+    }.layoutWeight(1).width('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
@@ -515,7 +550,7 @@ struct Index {
         Text('声音在本机处理，不保存录音。局域网共享默认关闭。请先阅读下列说明。')
           .fontSize(14).fontColor('#C8BDD9').lineHeight(21).width('100%')
       }.constraintSize({ maxWidth: 540 }).width('100%').padding(10)
-    }.layoutWeight(1).width('100%')
+    }.layoutWeight(1).width('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
     Column({ space: 10 }) {
       this.policyLinks()
       if (this.ready) {
@@ -591,7 +626,7 @@ struct Index {
         this.documentButton('Zlib · zlib', 'licenses/zlib.txt')
         this.documentButton('Apache License 2.0', 'licenses/Apache-2.0.txt')
       }.alignItems(HorizontalAlign.Start).width('100%').padding(8)
-    }.layoutWeight(1).width('100%')
+    }.layoutWeight(1).width('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   @Builder
@@ -644,8 +679,9 @@ struct Index {
           .onChange((value: string) => { this.target = value })
         Button('完成').width('100%').backgroundColor('#FF9ED2').fontColor('#280A25')
           .enabled(this.radio || this.music || this.npc || this.police).onClick(() => { this.settings = false })
-      }.width('100%').padding(16)
-    }.width('100%').height('100%')
+      }.width('100%').padding({ top: 16, left: 16, right: 16,
+        bottom: Math.max(MIN_BUTTON_CLEARANCE_VP, this.safeBottom + 16) })
+    }.width('100%').height('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
   }
 
   build() {
@@ -654,114 +690,127 @@ struct Index {
       Column().width('100%').height('100%')
         .backgroundColor(this.live || this.lines.length > 0 ? '#000000' : '#110A20')
         .expandSafeArea([SafeAreaType.SYSTEM, SafeAreaType.CUTOUT], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM, SafeAreaEdge.START, SafeAreaEdge.END])
-      this.pageContent()
+      Stack() {
+        if (this.documentTitle) {
+          Column({ space: this.wide ? 5 : 10 }) {
+            this.documentPage()
+          }.fullPage()
+        } else if (!this.ready || this.guide) {
+          Column({ space: this.wide ? 5 : 10 }) {
+            this.welcome()
+          }.fullPage()
+        } else if (this.about) {
+          Column({ space: this.wide ? 5 : 10 }) {
+            this.aboutPage()
+          }.fullPage()
+        } else if (this.settings) {
+          Column({ space: this.wide ? 5 : 10 }) {
+            this.preferences()
+          }.fullPage()
+        } else {
+          Column({ space: this.wide ? 5 : 10 }) {
+            this.player()
+          }.fullPage()
+        }
+      }.width('100%').height('100%').padding({ top: this.safeTop + (this.wide ? 10 : 12),
+        // Settings scrolls behind the bar and applies clearance inside its scroll content.
+        bottom: this.settings && !this.about && !this.documentTitle && !this.guide ? 0 :
+          Math.max(MIN_BUTTON_CLEARANCE_VP, this.safeBottom + (this.wide ? 10 : 12)),
+        left: Math.max(this.safeLeft + 14, this.wide ? 44 : 14),
+        right: Math.max(this.safeRight + 14, this.wide ? 44 : 14) })
     }.width('100%').height('100%')
-  }
-
-  @Builder
-  pageContent() {
-    Column({ space: this.wide ? 5 : 10 }) {
-      if (this.documentTitle) {
-        this.documentPage()
-      } else if (!this.ready || this.guide) {
-        this.welcome()
-      } else if (this.about) {
-        this.aboutPage()
-      } else if (this.settings) {
-        this.preferences()
-      } else {
-      if (this.controls) {
-      Row({ space: 5 }) {
-        Button(this.wide ? '退出全屏' : '横屏全屏')
-          .fontSize(13).height(36).padding({ left: 6, right: 6 }).layoutWeight(1)
-          .backgroundColor('#291E3B').enabled(this.rotationReady && !this.rotationPending).onClick(() => {
-            this.orientation(this.wide ? window.Orientation.PORTRAIT : window.Orientation.LANDSCAPE,
-              this.wide ? '已切换为竖屏' : '已切换为横屏全屏')
-          })
-        Button(this.rotationMode === window.Orientation.AUTO_ROTATION ? '自动旋转 ✓' : '自动旋转')
-          .height(36).fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
-          .backgroundColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#FF9ED2' : '#291E3B')
-          .fontColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#280A25' : '#D7E0E9')
-          .enabled(this.rotationReady && !this.rotationPending)
-          .onClick(() => { this.toggleAutoRotation() })
-        Button(this.bilingual ? '双语' : '中文').onClick(() => { this.bilingual = !this.bilingual })
-          .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
-          .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
-        Button('字号 ' + this.captionSize).onClick(() => { this.captionSize = this.captionSize >= 32 ? 20 : this.captionSize + 4 })
-          .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
-          .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
-      }.width('100%')
-      if (this.rotationHint) {
-        Text(this.rotationHint).fontSize(13).fontColor('#F3D9EF').width('100%')
-      }
-      Text(this.status).fontSize(15).fontColor('#FF9ED2').width('100%')
-      if (this.live) {
-        if (this.debugInfo) { Text(this.diagnostic).fontSize(12).fontColor('#ACB9CB') }
-        if (this.address) { Text(this.address).fontSize(14).fontColor('#ACB9CB') }
-        Progress({ value: this.volume, total: 100 }).width('100%').color('#FF9ED2').backgroundColor('#18232C')
-      }
-      if (this.title) {
-        Text(this.title).fontSize(16).fontColor('#A6B6C9').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-      }
-      }
-      if (!this.reviewing && (this.live || this.lines.length === 0)) {
-        Scroll() {
-          Column({ space: 10 }) {
-            if (!this.live) {
-              if (!this.wide) {
-                Image($r('app.media.app_icon')).width(116).height(116).borderRadius(28).margin({ bottom: 12 })
-              }
-              Text(this.busy ? '正在准备识别' : '把手机放在音箱旁').fontSize(25).fontColor('#F6F8FC')
-              Text(this.busy ? '请稍候' : '开始监听，或导入一段 WAV 录音').fontSize(16).fontColor('#9CAABA')
-            }
-            ForEach(this.lines, (line: Line) => {
-              Text(line.zh || line.en).fontSize(this.captionSize).fontWeight(FontWeight.Medium)
-                .fontColor(this.colors ? ['#FAFBFC', '#FFDA89', '#99E9BC', '#87C9FF'][this.kind] : '#FFFFFF').textAlign(TextAlign.Center)
-              if (this.bilingual && line.zh && line.en) {
-                Text(line.en).fontSize(this.captionSize * 0.72).fontColor('#B3BFCC').textAlign(TextAlign.Center)
-              }
-            })
-          }.width('100%')
-        }.layoutWeight(1).width('100%')
-      } else {
-        List({ space: 16 }) {
-          ForEach(this.reviewing ? this.history : this.lines, (line: Line) => {
-            ListItem() {
-              Column({ space: 5 }) {
-                Text(line.time.toFixed(1) + ' s').fontSize(12).fontColor('#FF9ED2')
-                Text(line.zh || line.en).fontSize(this.captionSize).fontColor('#F4F7FB')
-                if (this.bilingual && line.zh && line.en) {
-                  Text(line.en).fontSize(this.captionSize * 0.72).fontColor('#ACB9CB')
-                }
-              }.alignItems(HorizontalAlign.Start).width('100%')
-            }
-          })
-        }.layoutWeight(1).width('100%')
-      }
-      if (this.controls) {
-      Row({ space: 8 }) {
-        if (!this.live) {
-          Button('设置').height(50).backgroundColor('#291E3B').enabled(!this.busy).onClick(() => { this.settings = true })
-          Button('导入 WAV').height(50).backgroundColor('#291E3B').fontColor('#E4EAF0')
-            .enabled(!this.busy).onClick(() => { this.run() })
-        }
-        if (this.live && this.history.length > 0) {
-          Button(this.reviewing ? '返回实时' : '字幕回看').height(50)
-            .backgroundColor('#291E3B').fontColor('#E4EAF0').onClick(() => { this.reviewing = !this.reviewing; this.wake() })
-        }
-        Button(this.live ? '暂停监听' : (this.busy ? '处理中…' : '开始监听'))
-          .height(50).layoutWeight(1).backgroundColor('#FF9ED2').fontColor('#280A25')
-          .enabled(!this.busy).onClick(() => {
-            if (this.live) this.stop('已暂停，点击继续监听')
-            else this.start()
-          })
-      }.width('100%')
-      }
-      }
-    }.width('100%').height('100%').padding({ top: this.wide ? 10 : 24, left: this.wide ? 44 : 14,
-      right: this.wide ? 44 : 14, bottom: this.wide ? 10 : 24 })
     .onAreaChange((oldArea: Area, area: Area) => { this.layout(Number(area.width) > Number(area.height)) })
     .onTouch((event: TouchEvent) => { if (event.type === TouchType.Down && this.wide) this.wake() })
   }
-}
 
+  @Builder
+  player() {
+    if (this.controls) {
+    Row({ space: 5 }) {
+      Button(this.wide ? '退出全屏' : '横屏全屏')
+        .fontSize(13).height(36).padding({ left: 6, right: 6 }).layoutWeight(1)
+        .backgroundColor('#291E3B').enabled(this.rotationReady && !this.rotationPending).onClick(() => {
+          this.orientation(this.wide ? window.Orientation.PORTRAIT : window.Orientation.LANDSCAPE,
+            this.wide ? '已切换为竖屏' : '已切换为横屏全屏')
+        })
+      Button(this.rotationMode === window.Orientation.AUTO_ROTATION ? '自动旋转 ✓' : '自动旋转')
+        .height(36).fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
+        .backgroundColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#FF9ED2' : '#291E3B')
+        .fontColor(this.rotationMode === window.Orientation.AUTO_ROTATION ? '#280A25' : '#D7E0E9')
+        .enabled(this.rotationReady && !this.rotationPending)
+        .onClick(() => { this.toggleAutoRotation() })
+      Button(this.bilingual ? '双语' : '中文').onClick(() => { this.bilingual = !this.bilingual })
+        .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
+        .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
+      Button('字号 ' + this.captionSize).onClick(() => { this.captionSize = this.captionSize >= 32 ? 20 : this.captionSize + 4 })
+        .backgroundColor('#291E3B').fontColor('#D7E0E9').height(36)
+        .fontSize(13).padding({ left: 6, right: 6 }).layoutWeight(1)
+    }.width('100%')
+    if (this.rotationHint) {
+      Text(this.rotationHint).fontSize(13).fontColor('#F3D9EF').width('100%')
+    }
+    Text(this.status).fontSize(15).fontColor('#FF9ED2').width('100%')
+    if (this.live) {
+      if (this.debugInfo) { Text(this.diagnostic).fontSize(12).fontColor('#ACB9CB') }
+      if (this.address) { Text(this.address).fontSize(14).fontColor('#ACB9CB') }
+      Progress({ value: this.volume, total: 100 }).width('100%').color('#FF9ED2').backgroundColor('#18232C')
+    }
+    if (this.title) {
+      Text(this.title).fontSize(16).fontColor('#A6B6C9').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+    }
+    }
+    if (!this.reviewing && (this.live || this.lines.length === 0)) {
+      Scroll() {
+        Column({ space: 10 }) {
+          if (!this.live) {
+            if (!this.wide) {
+              Image($r('app.media.app_icon')).width(116).height(116).borderRadius(28).margin({ bottom: 12 })
+            }
+            Text(this.busy ? '正在准备识别' : '把手机放在音箱旁').fontSize(25).fontColor('#F6F8FC')
+            Text(this.busy ? '请稍候' : '开始监听，或导入一段 WAV 录音').fontSize(16).fontColor('#9CAABA')
+          }
+          ForEach(this.lines, (line: Line) => {
+            Text(line.zh || line.en).fontSize(this.captionSize).fontWeight(FontWeight.Medium)
+              .fontColor(this.colors ? ['#FAFBFC', '#FFDA89', '#99E9BC', '#87C9FF'][this.kind] : '#FFFFFF').textAlign(TextAlign.Center)
+            if (this.bilingual && line.zh && line.en) {
+              Text(line.en).fontSize(this.captionSize * 0.72).fontColor('#B3BFCC').textAlign(TextAlign.Center)
+            }
+          })
+        }.width('100%')
+      }.layoutWeight(1).width('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+    } else {
+      List({ space: 16 }) {
+        ForEach(this.reviewing ? this.history : this.lines, (line: Line) => {
+          ListItem() {
+            Column({ space: 5 }) {
+              Text(line.time.toFixed(1) + ' s').fontSize(12).fontColor('#FF9ED2')
+              Text(line.zh || line.en).fontSize(this.captionSize).fontColor('#F4F7FB')
+              if (this.bilingual && line.zh && line.en) {
+                Text(line.en).fontSize(this.captionSize * 0.72).fontColor('#ACB9CB')
+              }
+            }.alignItems(HorizontalAlign.Start).width('100%')
+          }
+        })
+      }.layoutWeight(1).width('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+    }
+    if (this.controls) {
+    Row({ space: 8 }) {
+      if (!this.live) {
+        Button('设置').height(50).backgroundColor('#291E3B').enabled(!this.busy).onClick(() => { this.settings = true })
+        Button('导入 WAV').height(50).backgroundColor('#291E3B').fontColor('#E4EAF0')
+          .enabled(!this.busy).onClick(() => { this.run() })
+      }
+      if (this.live && this.history.length > 0) {
+        Button(this.reviewing ? '返回实时' : '字幕回看').height(50)
+          .backgroundColor('#291E3B').fontColor('#E4EAF0').onClick(() => { this.reviewing = !this.reviewing; this.wake() })
+      }
+      Button(this.live ? '暂停监听' : (this.busy ? '处理中…' : '开始监听'))
+        .height(50).layoutWeight(1).backgroundColor('#FF9ED2').fontColor('#280A25')
+        .enabled(!this.busy).onClick(() => {
+          if (this.live) this.stop('已暂停，点击继续监听')
+          else this.start()
+        })
+    }.width('100%')
+    }
+  }
+}
