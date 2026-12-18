@@ -4,7 +4,7 @@ import { util } from '@kit.ArkTS'
 
 const PAGE = `<!doctype html><html lang="zh"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>罪城电台字幕</title><style>
+<title>音轨字幕</title><style>
 body{margin:0;background:black;color:white;text-align:center;font:5vw system-ui;display:grid;place-content:center;min-height:100vh}
 main{padding:4vw;white-space:pre-line}small{font-size:.68em;color:#bbc5d2}button{background:#20252a;color:white;border:0;border-radius:1em;padding:.6em 1em;margin:.2em}
 nav{position:fixed;right:1em;top:1em;font-size:16px}

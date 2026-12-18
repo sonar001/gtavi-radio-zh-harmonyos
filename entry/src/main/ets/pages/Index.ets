@@ -1,8 +1,9 @@
-import { preferences } from '@kit.ArkData'
+import { privacyManager } from '@kit.AppGalleryKit'
 import { Lan } from '../Lan'
 import { fileIo as fs, picker } from '@kit.CoreFileKit'
 import { taskpool } from '@kit.ArkTS'
 import { abilityAccessCtrl, bundleManager, common } from '@kit.AbilityKit'
+import { BusinessError } from '@kit.BasicServicesKit'
 import { window } from '@kit.ArkUI'
 import { readText, loadTrack, Library, Track, Options } from '../Library'
 import { Microphone, Match } from '../Microphone'
@@ -62,8 +63,6 @@ function fullPage() {
 @Entry
 @Component
 struct Index {
-  @State ready: boolean = false
-  private consent?: preferences.Preferences
   @State guide: boolean = false
   private version: string = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_DEFAULT).versionName
   @State busy: boolean = false
@@ -72,7 +71,7 @@ struct Index {
   @State lines: Line[] = []
 
   async run(): Promise<void> {
-    if (this.busy) return
+    if (this.busy || !this.canProcessAudio()) return
     this.busy = true
     try {
       const context = this.getUIContext().getHostContext()!
@@ -172,18 +171,20 @@ struct Index {
       sensitivity: this.sensitivity, gain: this.gain, silence: this.silence }
   }
 
-  private async enter(): Promise<void> {
-    if (this.busy) return
-    this.busy = true
+  private canProcessAudio(): boolean {
     try {
-      this.consent?.putSync('guide20261216', true)
-      await this.consent?.flush()
-    } catch {
-      this.status = '未能保存选择，下次启动时会重新显示使用指南'
-    } finally {
-      this.busy = false
-      this.ready = true
+      const results = privacyManager.getAppPrivacyResult()
+      if (results.some(item => item.type === privacyManager.AppPrivacyType.PRIVACY_AGREEMENT) &&
+        results.every(item => item.result === privacyManager.AppPrivacyResultType.FULL_MODE_AGREED)) {
+        return true
+      }
+      this.status = '请先在系统隐私声明中完成同意，再使用音频识别'
+    } catch (error) {
+      // Developer and sideloaded builds can run without a hosted declaration.
+      if ((error as BusinessError).code === 1006700003) return true
+      this.status = '暂时无法确认系统隐私声明的签署状态，请稍后重试'
     }
+    return false
   }
 
   @State safeTop: number = 36
@@ -209,12 +210,6 @@ struct Index {
   }
 
   aboutToAppear(): void {
-    try {
-      this.consent = preferences.getPreferencesSync(this.getUIContext().getHostContext()!, { name: 'onboarding' })
-      this.ready = this.consent.getSync('guide20261216', false) === true
-    } catch {
-      this.status = '无法读取本地选择，本次将重新显示使用指南'
-    }
     window.getLastWindow(this.getUIContext().getHostContext()!).then((win: window.Window) => {
       this.display = win
       this.refreshInsets()
@@ -286,7 +281,6 @@ struct Index {
       return true
     }
     if (this.guide) { this.guide = false; return true }
-    if (!this.ready) return false
     if (this.about) { this.about = false; return true }
     if (this.settings) {
       if (!this.radio && !this.music && !this.npc && !this.police) this.radio = true
@@ -311,7 +305,7 @@ struct Index {
   }
 
   private async start(): Promise<void> {
-    if (this.busy || this.mic) return
+    if (this.busy || this.mic || !this.canProcessAudio()) return
     this.busy = true
     const epoch = ++this.epoch
     const context = this.getUIContext().getHostContext() as common.UIAbilityContext
@@ -319,7 +313,7 @@ struct Index {
       const permission = await abilityAccessCtrl.createAtManager()
         .requestPermissionsFromUser(context, ['ohos.permission.MICROPHONE'])
       if (permission.authResults[0] !== 0) {
-        this.status = '请在系统设置中允许罪城电台字幕使用麦克风'
+        this.status = '请在系统设置中允许音轨字幕使用麦克风'
         return
       }
       if (epoch !== this.epoch) return
@@ -469,6 +463,22 @@ struct Index {
     }
   }
 
+  private async openPrivacyPolicy(): Promise<void> {
+    try {
+      const links = privacyManager.getAppPrivacyMgmtInfo().privacyInfo
+      const policy = links.find(item => item.type === privacyManager.AppPrivacyLinkType.PRIVACY_STATEMENT_LINK)
+      if (policy?.url.startsWith('https://')) {
+        const context = this.getUIContext().getHostContext() as common.UIAbilityContext
+        await context.openLink(policy.url, { appLinkingOnly: false })
+        return
+      }
+    } catch (error) {
+      console.warn('Hosted privacy policy unavailable', (error as BusinessError).code)
+    }
+    this.documentTitle = '隐私政策'
+    this.documentText = '暂时无法打开华为托管的隐私政策，请稍后重试，或在应用市场详情页查看。'
+  }
+
   @Builder
   pageHeader(title: string) {
     Row({ space: 12 }) {
@@ -519,7 +529,7 @@ struct Index {
   policyLinks() {
     Row({ space: 6 }) {
       Button('隐私政策').layoutWeight(1).fontSize(14).backgroundColor('#302042').fontColor('#FFD7F0')
-        .onClick(() => { this.showDocument('隐私政策', 'policies/privacy.txt') })
+        .onClick(() => { this.openPrivacyPolicy() })
       Button('权限说明').layoutWeight(1).fontSize(14).backgroundColor('#302042').fontColor('#FFD7F0')
         .onClick(() => { this.showDocument('权限说明', 'policies/permissions.txt') })
       Button('用户协议').layoutWeight(1).fontSize(14).backgroundColor('#302042').fontColor('#FFD7F0')
@@ -536,49 +546,34 @@ struct Index {
   }
 
   @Builder
-  welcome() {
+  guidePage() {
+    this.pageHeader('使用指南')
     Scroll() {
       Column({ space: 12 }) {
         Image($r('app.media.app_icon')).width(82).height(82).borderRadius(24)
-        Text('罪城电台字幕').fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
+        Text($r('app.string.app_name')).fontColor(Color.White).fontSize(28).fontWeight(FontWeight.Bold)
         Text('听游戏外放，看双语字幕').fontColor('#FFB4DB').fontSize(17)
         Column({ space: 16 }) {
           this.tip('01   选择声音来源', '将手机靠近音箱，点击「开始监听」后授权麦克风。也可免授权导入 3 至 60 秒的 WAV。')
           this.tip('02   准备离线字幕库', '首次使用全部识别库请预留约 1 GB。可在设置中关闭不需要的库。只匹配已收录的片段。')
           this.tip('03   横放手机看字幕', '横屏监听时控件会自动隐藏，轻触屏幕即可调出。暂停或切到后台会停止采集。')
         }.width('100%').padding(16).backgroundColor('#211630').borderRadius(20)
-        Text('声音在本机处理，不保存录音。局域网共享默认关闭。请先阅读下列说明。')
+        Text('声音在本机处理。局域网共享默认关闭。')
           .fontSize(14).fontColor('#C8BDD9').lineHeight(21).width('100%')
       }.constraintSize({ maxWidth: 540 }).width('100%').padding(10)
     }.layoutWeight(1).width('100%').edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-    Column({ space: 10 }) {
-      this.policyLinks()
-      if (this.ready) {
-        Button('返回关于').width('100%').backgroundColor('#302042').onClick(() => { this.guide = false })
-      } else {
-        Row({ space: 10 }) {
-          Button('暂不使用').layoutWeight(2).height(46).fontSize(15).backgroundColor('#302042').fontColor('#F2E8FC')
-            .onClick(() => {
-              const context = this.getUIContext().getHostContext() as common.UIAbilityContext
-              context.terminateSelf().catch(() => {})
-            })
-          Button('同意协议并进入').layoutWeight(3).height(46).fontSize(15).backgroundColor('#FF96C9').fontColor('#250D26')
-            .enabled(!this.busy).onClick(() => { this.enter() })
-        }.width('100%')
-      }
-    }.constraintSize({ maxWidth: 540 }).width('100%').padding(8)
   }
 
   @Builder
   aboutPage() {
-    this.pageHeader('关于罪城电台字幕')
+    this.pageHeader('关于音轨字幕')
     Scroll() {
       Column({ space: 12 }) {
         Row({ space: 14 }) {
           Image($r('app.media.app_icon')).width(64).height(64).borderRadius(16)
           Column({ space: 6 }) {
-            Text('罪城电台字幕  ' + this.version).fontSize(20).fontColor(Color.White)
-            Text('HarmonyOS · sonar001 移植与维护').fontSize(14).fontColor('#FFB4DB')
+            Text('音轨字幕  ' + this.version).fontSize(20).fontColor(Color.White)
+            Text('HarmonyOS · 孟昊楠移植与维护').fontSize(14).fontColor('#FFB4DB')
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         }.width('100%')
         Text('在本机识别游戏外放或 WAV 片段，显示已收录的电台、音乐和对话字幕。')
@@ -695,9 +690,9 @@ struct Index {
           Column({ space: this.wide ? 5 : 10 }) {
             this.documentPage()
           }.fullPage()
-        } else if (!this.ready || this.guide) {
+        } else if (this.guide) {
           Column({ space: this.wide ? 5 : 10 }) {
-            this.welcome()
+            this.guidePage()
           }.fullPage()
         } else if (this.about) {
           Column({ space: this.wide ? 5 : 10 }) {

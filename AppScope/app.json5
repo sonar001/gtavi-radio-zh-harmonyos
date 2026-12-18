@@ -1,9 +1,9 @@
 {
   "app": {
     "bundleName": "com.gtaviradio.subtitles",
-    "vendor": "sonar001",
-    "versionCode": 106,
-    "versionName": "0.1.6",
+    "vendor": "孟昊楠",
+    "versionCode": 107,
+    "versionName": "0.1.7",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
