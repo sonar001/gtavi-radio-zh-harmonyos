@@ -1,8 +1,10 @@
-# 音轨字幕 · HarmonyOS
+# 都市漫游字幕 · HarmonyOS
 
 用鸿蒙手机做第二块字幕屏。玩 GTA VI 时，把手机放在能听到游戏外放的位置，应用会在本机匹配音频，跟随游戏进度显示中文或中英双语字幕。也可以横放手机全屏阅读，或把字幕发送到同一局域网中的浏览器。
 
-这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。当前版本为 **0.1.4 开发测试版**。
+这是基于 [cuicui-V5 的 Android 版](https://github.com/cuicui-V5/gtavi-radio-zh-android) 移植的非官方社区项目，与 Rockstar Games、Take-Two Interactive 无官方关联。
+
+**[在华为应用市场下载](https://appgallery.huawei.com/app/detail?id=com.gtaviradio.subtitles&channelId=SHARE&source=appshare)**
 
 ## 功能与范围
 
@@ -24,13 +26,13 @@
 
 ## 隐私与使用说明
 
-[隐私政策](entry/src/main/resources/rawfile/policies/privacy.txt) · [权限说明](entry/src/main/resources/rawfile/policies/permissions.txt) · [用户协议](entry/src/main/resources/rawfile/policies/terms.txt)
+[隐私政策](https://agreement-drcn.hispace.dbankcloud.cn/index.html?lang=zh&agreementId=2110293416964317632) · [权限说明](entry/src/main/resources/rawfile/policies/permissions.txt) · [用户协议](entry/src/main/resources/rawfile/policies/terms.txt)
 
-首次启动时可以离线查阅以上文档，之后从「设置 → 关于」进入。应用内版本号读取自安装包。使用问题可提交到 [GitHub Issues](https://github.com/sonar001/gtavi-radio-zh-harmonyos/issues) 或发送邮件至 18624603721@163.com。请注明应用版本、系统版本和复现步骤，避免附上录音、设备标识或其他个人信息。
+隐私政策由华为托管，应用内可从「设置 → 关于」查看相关文档。应用内版本号读取自安装包。使用问题可提交到 [GitHub Issues](https://github.com/sonar001/gtavi-radio-zh-harmonyos/issues) 或发送邮件至 18624603721@163.com。请注明应用版本、系统版本和复现步骤，避免附上录音、设备标识或其他个人信息。
 
 ## 首次运行
 
-安装已在本机签名并包含资源的 HAP，打开「音轨字幕」。建议预留至少 1 GB 额外空间用于初始化索引。下文的设备名和包名供开发调试使用。
+从华为应用市场安装后打开「都市漫游字幕」。建议预留至少 1 GB 额外空间用于初始化索引。下文的设备名和包名供开发调试使用。
 
 用 DevEco Studio 打开本目录。选择 entry 和 GTAVIRadio 模拟器，点击 Debug，或使用 Attach to Process 连接 com.gtaviradio.subtitles。完整包约 2.39 GB，建议模拟器数据盘至少 16 GB。真机安装需要签名描述文件覆盖目标设备。
 

@@ -313,7 +313,7 @@ struct Index {
       const permission = await abilityAccessCtrl.createAtManager()
         .requestPermissionsFromUser(context, ['ohos.permission.MICROPHONE'])
       if (permission.authResults[0] !== 0) {
-        this.status = '请在系统设置中允许音轨字幕使用麦克风'
+        this.status = '请在系统设置中允许都市漫游字幕使用麦克风'
         return
       }
       if (epoch !== this.epoch) return
@@ -566,13 +566,13 @@ struct Index {
 
   @Builder
   aboutPage() {
-    this.pageHeader('关于音轨字幕')
+    this.pageHeader('关于都市漫游字幕')
     Scroll() {
       Column({ space: 12 }) {
         Row({ space: 14 }) {
           Image($r('app.media.app_icon')).width(64).height(64).borderRadius(16)
           Column({ space: 6 }) {
-            Text('音轨字幕  ' + this.version).fontSize(20).fontColor(Color.White)
+            Text('都市漫游字幕  ' + this.version).fontSize(20).fontColor(Color.White)
             Text('HarmonyOS · 孟昊楠移植与维护').fontSize(14).fontColor('#FFB4DB')
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         }.width('100%')
