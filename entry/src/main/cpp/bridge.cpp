@@ -4,6 +4,7 @@
 
 #include "live.hpp"
 #include <sstream>
+#include <zlib.h>
 
 // TaskPool can dispatch consecutive blocks to different workers.
 static std::mutex guard;
@@ -11,7 +12,7 @@ static std::unique_ptr<Live> live;
 
 static std::string processBlock(const char* paths, void* data, size_t bytes) {
     std::lock_guard lock(guard);
-    if (bytes != 48000) throw std::runtime_error("音频帧长度错误");
+    if (bytes != 48000 && bytes != 96000 && bytes != 144000) throw std::runtime_error("音频帧长度错误");
     if (!live) live = std::make_unique<Live>(paths);
     auto s = live->feed({static_cast<const int16_t*>(data), bytes / 2});
     std::ostringstream out;
@@ -54,13 +55,32 @@ static napi_value recognize(napi_env env, napi_callback_info info) {
     return nullptr;
 }
 
+static napi_value decodeCues(napi_env env, napi_callback_info info) {
+    size_t argc = 1, size = 0;
+    napi_value input, output;
+    void* raw = nullptr;
+    if (napi_get_cb_info(env, info, &argc, &input, nullptr, nullptr) == napi_ok && argc == 1 &&
+        napi_get_arraybuffer_info(env, input, &raw, &size) == napi_ok && raw && size > 4 && size <= 2 * 1024 * 1024) {
+        const auto* p = static_cast<const uint8_t*>(raw);
+        const uint32_t bytes = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24;
+        void* data = nullptr;
+        if (bytes && bytes <= 1024 * 1024 && napi_create_arraybuffer(env, bytes, &data, &output) == napi_ok) {
+            uLongf n = bytes;
+            if (uncompress(static_cast<Bytef*>(data), &n, p + 4, size - 4) == Z_OK && n == bytes) return output;
+        }
+    }
+    napi_throw_error(env, nullptr, "Invalid police subtitle group");
+    return nullptr;
+}
+
 static napi_value init(napi_env env, napi_value exports) {
     napi_property_descriptor methods[] = {
+        {"decodeCues", nullptr, decodeCues, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"scan", nullptr, recognize<false>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"listen", nullptr, recognize<true>, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"closeLive", nullptr, closeLive, nullptr, nullptr, nullptr, napi_default, nullptr}
     };
-    napi_define_properties(env, exports, 3, methods);
+    napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
     return exports;
 }
 

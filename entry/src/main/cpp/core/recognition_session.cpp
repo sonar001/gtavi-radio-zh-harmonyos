@@ -515,24 +515,28 @@ StepSnapshot RecognitionSession::step(double now_sec) {
         int pol_hit_view = 0;
         std::vector<std::function<void(int)>> stage0_tasks;
 
-        stage0_tasks.push_back([&](int wid) {
-            WorkerContext& wctx = get_ctx(wid);
-            const float* q_ptr = nullptr;
-            size_t q_len = 0;
-            tail_235(0, q_ptr, q_len);
-            if (wctx.clean_buf.size() < q_len) wctx.clean_buf.resize(q_len);
-            std::memcpy(wctx.clean_buf.data(), q_ptr, q_len * sizeof(float));
-            suppress_impulses(wctx.clean_buf.data(), q_len, 3.5f, 3.0f);
+        const bool use_regular = std::any_of(indices_.begin(), indices_.end(),
+            [](const auto& index) { return index && index->is_open(); });
+        if (use_regular) {
+            stage0_tasks.push_back([&](int wid) {
+                WorkerContext& wctx = get_ctx(wid);
+                const float* q_ptr = nullptr;
+                size_t q_len = 0;
+                tail_235(0, q_ptr, q_len);
+                if (wctx.clean_buf.size() < q_len) wctx.clean_buf.resize(q_len);
+                std::memcpy(wctx.clean_buf.data(), q_ptr, q_len * sizeof(float));
+                suppress_impulses(wctx.clean_buf.data(), q_len, 3.5f, 3.0f);
 
-            ExtractOptions opts;
-            opts.density = AudfprintExtractor::kDensity;
-            match_indices_split(
-                wctx, wctx.clean_buf.data(), q_len, opts, eff_cfg.num_phases, now_sec,
-                has_bg_exp, exp_bg_lib, exp_bg_track, exp_bg_pos,
-                has_fg_exp, exp_fg_lib, exp_fg_track, exp_fg_pos,
-                eff_cfg, 0, bg_ev, fg_ev,
-                true, ctx_res, ctx_possible);
-        });
+                ExtractOptions opts;
+                opts.density = AudfprintExtractor::kDensity;
+                match_indices_split(
+                    wctx, wctx.clean_buf.data(), q_len, opts, eff_cfg.num_phases, now_sec,
+                    has_bg_exp, exp_bg_lib, exp_bg_track, exp_bg_pos,
+                    has_fg_exp, exp_fg_lib, exp_fg_track, exp_fg_pos,
+                    eff_cfg, 0, bg_ev, fg_ev,
+                    true, ctx_res, ctx_possible);
+            });
+        }
 
         if (run_pol) {
             stage0_tasks.push_back([&](int wid) {
@@ -557,7 +561,7 @@ StepSnapshot RecognitionSession::step(double now_sec) {
             });
         }
 
-        if (sensitivity_ == SensitivityMode::STANDARD) {
+        if (stage0_tasks.size() < 2 || sensitivity_ == SensitivityMode::STANDARD) {
             for (auto& fn : stage0_tasks) fn(-1);
         } else {
             pool_.run_parallel(stage0_tasks);
@@ -577,7 +581,7 @@ StepSnapshot RecognitionSession::step(double now_sec) {
         const bool need_bg_discovery = !bg_ev.discovery.valid && !bg_ev.continuation.valid;
         const bool need_fg_rescue = (has_fg_exp || conversation_.has_live_scene(now_sec)) &&
                                     !fg_ev.discovery.valid && !fg_ev.continuation.valid;
-        const bool need_heavy_rescue = (sensitivity_ != SensitivityMode::STANDARD) &&
+        const bool need_heavy_rescue = use_regular && (sensitivity_ != SensitivityMode::STANDARD) &&
                                        ((need_bg_discovery && !fg_ev.discovery.valid && !fg_ev.continuation.valid) ||
                                         need_fg_rescue);
 

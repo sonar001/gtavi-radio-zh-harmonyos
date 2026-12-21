@@ -17,6 +17,13 @@ export class Microphone {
   private pending?: Promise<void>
   private queue: ArrayBuffer[] = []
   private paths: string = ''
+  private resetNeeded: boolean = false
+  private dropped: number = 0
+  private merged: number = 0
+
+  diagnostics(): string {
+    return '队列 ' + this.queue.length + ' · 合并 ' + this.merged + ' · 丢块 ' + this.dropped
+  }
   private result: (match: Match) => Promise<void>
   private fail: (message: string) => void
 
@@ -60,6 +67,11 @@ export class Microphone {
       this.used += n
       offset += n
       if (this.used === this.buffer.length) {
+        if (this.queue.length === 6) {
+          this.queue.shift()
+          this.dropped++
+          this.resetNeeded = true
+        }
         this.queue.push(this.buffer.buffer as ArrayBuffer)
         this.buffer = new Uint8Array(48000)
         this.used = 0
@@ -71,12 +83,22 @@ export class Microphone {
   private async drain(): Promise<void> {
     try {
       while (this.active && this.queue.length) {
-        // Discard stale audio and reset timing if the device falls behind.
-        if (this.queue.length > 2) {
-          this.queue.splice(0, this.queue.length - 1)
+        // Catch up by feeding contiguous PCM together, without losing the previous window.
+        if (this.resetNeeded) {
           closeLive()
+          this.resetNeeded = false
         }
-        const block = this.queue.shift()!
+        let block = this.queue.shift()!
+        if (this.queue.length >= 2) {
+          const extra = this.queue.length >= 3 ? 2 : 1
+          const joined = new Uint8Array(block.byteLength * (1 + extra))
+          joined.set(new Uint8Array(block))
+          for (let i = 1; i <= extra; i++) {
+            joined.set(new Uint8Array(this.queue.shift()!), i * block.byteLength)
+          }
+          this.merged += extra
+          block = joined.buffer as ArrayBuffer
+        }
         const raw = await taskpool.execute(step, this.paths, block) as string
         if (this.active) await this.result(JSON.parse(raw) as Match)
       }

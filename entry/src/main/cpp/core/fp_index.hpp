@@ -75,7 +75,7 @@ struct MatchConfig {
 };
 
 /**
- * Zero-copy mmap reader for GSFPIDX1 binary fingerprint index.
+ * Maps GSFPIDX1 or a bucket-packed GSFPDIF1 from a file or a HAP slice.
  */
 class FpIndex {
 public:
@@ -104,29 +104,9 @@ public:
         uint32_t count = 0;
     };
 
-    Bucket bucket(uint32_t hash) const noexcept {
-        if (!mapped_data_ || hash >= num_hashes_) return {};
-        const uint32_t a = offsets_[hash];
-        const uint32_t b = offsets_[hash + 1];
-        const uint32_t cnt = b - a;
-        if (cnt == 0 || cnt > header_.max_postings) return {};
-        return {postings_ + a, cnt};
-    }
-
-    /** Full bucket access ignoring max_postings cap (needed for sorted O(log K) hot-bucket lookup). */
-    Bucket raw_bucket(uint32_t hash) const noexcept {
-        if (!mapped_data_ || hash >= num_hashes_) return {};
-        const uint32_t a = offsets_[hash];
-        const uint32_t b = offsets_[hash + 1];
-        const uint32_t cnt = b - a;
-        if (cnt == 0) return {};
-        return {postings_ + a, cnt};
-    }
-
-    uint32_t raw_bucket_count(uint32_t hash) const noexcept {
-        if (!mapped_data_ || hash >= num_hashes_) return 0;
-        return offsets_[hash + 1] - offsets_[hash];
-    }
+    // Result is valid until the caller reuses scratch or closes this index.
+    Bucket raw_bucket(uint32_t hash, std::vector<uint32_t>& scratch) const;
+    uint32_t raw_bucket_count(uint32_t hash) const noexcept;
 
     /** O(log K) binary search for `target_track` within a (possibly hot) sorted bucket. */
     void lookup_track_in_bucket(uint32_t hash, uint32_t target_track, std::vector<int32_t>& out_rt) const;
@@ -138,13 +118,15 @@ private:
     void* file_handle_ = nullptr;
     void* map_handle_ = nullptr;
 #else
-    int fd_ = -1;
+    void* mapping_ = nullptr;
+    size_t mapping_size_ = 0;
 #endif
 
     IndexHeader header_{};
     uint32_t num_hashes_ = 0;
-    const uint32_t* offsets_ = nullptr;
-    const uint32_t* postings_ = nullptr;
+    const uint8_t* offsets_ = nullptr;
+    const uint8_t* descriptors_ = nullptr;
+    const uint8_t* postings_ = nullptr;
     std::vector<double> durations_;
 };
 
@@ -251,6 +233,7 @@ private:
     std::vector<HashTime> q_hashes_;
     std::vector<HashTime> q_unique_; // sorted by (hash, time), deduplicated
     std::vector<VoteEntry> votes_;
+    mutable std::vector<uint32_t> bucket_buf_;
     std::vector<int32_t> tmp_rt_;
     std::vector<std::pair<uint64_t, uint32_t>> bins_; // (key, upper_bound_count)
     std::vector<Candidate> ranked_;

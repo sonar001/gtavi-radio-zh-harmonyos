@@ -1,8 +1,8 @@
 都市漫游字幕 · 第三方组件与修改说明
 
 鸿蒙移植与维护：sonar001
-修改日期：2026-12-16
-版本：0.1.4（开发测试版）
+修改日期：2026-12-21
+版本：0.1.9（邀请测试版）
 项目地址：https://github.com/sonar001/gtavi-radio-zh-harmonyos
 
 一、Android 原版
@@ -11,6 +11,8 @@ cuicui-V5 / gtavi-radio-zh-android
 https://github.com/cuicui-V5/gtavi-radio-zh-android/tree/daf9fef2344a8ef387abcc2bb41b014eb4e6d1a6/app/src/main/cpp
 
 鸿蒙版的 entry/src/main/cpp/core 来自上述版本。保留了音频指纹提取、索引、降噪、对话识别、重采样与轨道跟踪代码。sonar001 于 2026-12-16 修改了 police_matcher.cpp、police_matcher.hpp、recognition_session.cpp 和 recognition_session.hpp，适配警用资源读取和识别会话。另实现了鸿蒙端音频输入、N-API 桥接、ArkUI 页面、局域网字幕和资源准备脚本。
+
+2026-12-21 更新了指纹索引映射与差值解码、警用波形读取和时间定位、识别会话调度、短句展示与多段录音处理。
 
 鸿蒙版已获 Android 原作者 cuicui-V5 授权。感谢 cuicui-V5 提供源码及开发资料。相关代码按原作者授予的范围使用，各组件另有许可声明的，适用相应条款。
 

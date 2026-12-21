@@ -261,7 +261,7 @@ const std::vector<float>* DctTemplateReader::get(uint32_t track_n) {
     }
     if (!is_open() || track_n >= entries_.size()) return nullptr;
     const Entry e = entries_[track_n];
-    if (e.bytes < 20 || e.bytes > 2u * 1024u * 1024u || e.offset > packets_size_ || e.bytes > packets_size_ - e.offset) return nullptr;
+    if (e.bytes < 8 || e.bytes > 2u * 1024u * 1024u || e.offset > packets_size_ || e.bytes > packets_size_ - e.offset) return nullptr;
 
     compressed_buf_.resize(e.bytes);
     if (seek64(packets_file_, base_offset_ + e.offset) != 0) return nullptr;
@@ -281,39 +281,39 @@ const std::vector<float>* DctTemplateReader::get(uint32_t track_n) {
 }
 
 bool DctTemplateReader::decode_packet(const uint8_t* packet, size_t size, std::vector<float>& out_pcm) {
-    // Header: <4sBBHIIHH (20 bytes)
-    if (size < 20 || std::memcmp(packet, "WVT1", 4) != 0) return false;
-    const uint8_t kind = packet[4];
-    const uint8_t levels = packet[5];
-    const uint16_t width = read_u16_le(packet + 6);
-    const uint32_t n = read_u32_le(packet + 8);
-    const uint32_t blocks = read_u32_le(packet + 12);
-    const uint16_t keep = read_u16_le(packet + 16);
-    const uint16_t bits = read_u16_le(packet + 18);
-
-    if (kind != 0 || levels != 4 || bits != 4 || n == 0) return false;
+    if (size < 8) return false;
+    const bool sparse = std::memcmp(packet, "WVS2", 4) == 0;
+    if (!sparse && (size < 20 || std::memcmp(packet, "WVT1", 4) != 0 ||
+        packet[4] != 0 || packet[5] != 4 || read_u16_le(packet + 18) != 4)) return false;
+    const uint16_t width = sparse ? 352 : read_u16_le(packet + 6);
+    const uint16_t keep = sparse ? 2 : read_u16_le(packet + 16);
     if (!((width == 176 && keep == 176) || (width == 352 && keep == 2))) return false;
-    if (blocks != (n + width - 1) / width) return false;
+    const uint32_t n = read_u32_le(packet + (sparse ? 4 : 8));
+    if (!n || n > 60u * PoliceMatcher::kRate) return false;
+    const uint32_t blocks = (n + width - 1) / width;
+    if (!sparse && blocks != read_u32_le(packet + 12)) return false;
 
     const size_t pos_bytes = (keep == width) ? 0 : ((static_cast<size_t>(blocks) * keep * 9 + 7) / 8);
     const size_t q_bytes = (static_cast<size_t>(blocks) * keep * 4 + 7) / 8;
     const size_t payload_bytes = 4 * static_cast<size_t>(blocks) + pos_bytes + q_bytes;
     if (payload_bytes > 4u * 1024u * 1024u) return false;
 
-    payload_buf_.resize(payload_bytes);
+    const uint8_t* scales_ptr;
+    if (sparse) {
+        if (size != 8 + payload_bytes - 2 * blocks) return false;
+        scales_ptr = packet + 8;
+    } else {
 #ifdef GAMESUB_NO_ZLIB
-    return false;
-#else
-    uLongf dst_len = static_cast<uLongf>(payload_bytes);
-    if (::uncompress(payload_buf_.data(), &dst_len, packet + 20, static_cast<uLong>(size - 20)) != Z_OK ||
-        dst_len != payload_bytes) {
         return false;
-    }
+#else
+        payload_buf_.resize(payload_bytes);
+        uLongf dst_len = static_cast<uLongf>(payload_bytes);
+        if (::uncompress(payload_buf_.data(), &dst_len, packet + 20, size - 20) != Z_OK ||
+            dst_len != payload_bytes) return false;
+        scales_ptr = payload_buf_.data() + 2 * blocks;
 #endif
-
-    const uint8_t* p = payload_buf_.data();
-    const uint8_t* scales_ptr = p + 2 * static_cast<size_t>(blocks);
-    const uint8_t* pos_ptr = p + 4 * static_cast<size_t>(blocks);
+    }
+    const uint8_t* pos_ptr = scales_ptr + 2 * blocks;
     const uint8_t* q_ptr = pos_ptr + pos_bytes;
 
     std::vector<uint32_t> q_vals(static_cast<size_t>(blocks) * keep);
@@ -667,7 +667,8 @@ PoliceMatcher::WvtCheck PoliceMatcher::verify_wvt1(
 
     res.ok = true;
     res.correlation = best_abs;
-    res.position = static_cast<double>(n - lag) / static_cast<double>(kRate);
+    // The lag is relative to the candidate alignment. Return the end in reference time.
+    res.position = static_cast<double>(origin + n - lag) / static_cast<double>(kRate);
     res.decoy_floor = floor_val;
     return res;
 }
@@ -975,7 +976,8 @@ PoliceMatcher::EnvCheck PoliceMatcher::verify_band_envelope_ncc(
     const int lag_samples = (best_k - radius_frames) * kEnvStep;
     res.ok = true;
     res.correlation = best_score;
-    res.position = static_cast<double>(n - lag_samples) / static_cast<double>(kRate);
+    // The lag is relative to the candidate alignment. Return the end in reference time.
+    res.position = static_cast<double>(origin + n - lag_samples) / static_cast<double>(kRate);
     res.decoy_floor = floor_val;
     return res;
 }

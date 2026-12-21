@@ -1,5 +1,6 @@
 """Prepare the local radio pack for the HarmonyOS build."""
 import json
+import shutil
 import os
 import hashlib
 import sqlite3
@@ -32,17 +33,15 @@ for name in ('radio', 'music', 'npc'):
     for group, items in groups.items():
         (out / f"{group}.json").write_text(json.dumps(items, ensure_ascii=False), encoding="utf-8")
     digest = hashlib.sha256(index.read_bytes()).hexdigest()[:16]
-    with index.open("rb") as source:
-        parts = 0
-        while chunk := source.read(4 * 1024 * 1024):
-            (out / f"index-{parts}.bin").write_bytes(chunk)
-            parts += 1
+    shutil.copyfile(index, out / "index.bin")
+    for part in out.glob("index-[0-9]*.bin"):
+        part.unlink()
     if name == "npc":
         dialog = (pack / "conversations.bin").read_bytes()
         if not dialog.startswith(b"GSCNV1"):
             raise ValueError("Invalid conversation database")
         (out / "dialog-0.bin").write_bytes(dialog)
-    metadata.append(dict(name=name, version=digest, parts=parts, size=index.stat().st_size))
+    metadata.append(dict(name=name, version=digest, size=index.stat().st_size))
     print(f"{name}: {len(tracks)} tracks, {count} cues")
     
 (out.parent / 'packs.json').write_text(json.dumps(metadata), encoding='utf-8')

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <sstream>
 
 #ifdef _WIN32
 #define NOMINMAX
@@ -52,31 +53,51 @@ bool FpIndex::open(const std::string& path, std::string& out_error) {
     mapped_data_ = ptr;
     mapped_size_ = static_cast<size_t>(sz.QuadPart);
 #else
-    int fd = ::open(path.c_str(), O_RDONLY);
-    if (fd < 0) {
-        out_error = "Cannot open fp_index.bin: " + path;
-        return false;
+    int fd = -1;
+    uint64_t offset = 0, length = 0;
+    const bool embedded = path.rfind("fd:", 0) == 0;
+    if (embedded) {
+        std::istringstream in(path.substr(3));
+        if (!(in >> fd >> offset >> length) || fd < 0) {
+            out_error = "Invalid embedded index descriptor";
+            return false;
+        }
+    } else {
+        fd = ::open(path.c_str(), O_RDONLY);
     }
     struct stat st{};
-    if (::fstat(fd, &st) != 0 || st.st_size < static_cast<off_t>(sizeof(IndexHeader))) {
-        ::close(fd);
-        out_error = "fp_index.bin too small";
+    const long page = ::sysconf(_SC_PAGESIZE);
+    if (fd < 0 || page <= 0 || ::fstat(fd, &st) != 0 || st.st_size <= 0) {
+        if (!embedded && fd >= 0) ::close(fd);
+        out_error = "Cannot stat fingerprint index";
         return false;
     }
-    void* ptr = ::mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ, MAP_PRIVATE, fd, 0);
+    const uint64_t size = static_cast<uint64_t>(st.st_size);
+    if (!embedded) length = size;
+    const uint64_t prefix = offset % page;
+    if (offset > size || length > size - offset || length < sizeof(IndexHeader) ||
+        length > SIZE_MAX - prefix) {
+        if (!embedded) ::close(fd);
+        out_error = "Invalid embedded index bounds";
+        return false;
+    }
+    const size_t span = static_cast<size_t>(prefix + length);
+    void* ptr = ::mmap(nullptr, span, PROT_READ, MAP_PRIVATE, fd, static_cast<off_t>(offset - prefix));
+    if (!embedded) ::close(fd);
     if (ptr == MAP_FAILED) {
-        ::close(fd);
-        out_error = "mmap failed";
+        out_error = "Cannot map fingerprint index";
         return false;
     }
-    ::madvise(ptr, static_cast<size_t>(st.st_size), MADV_RANDOM);
-    fd_ = fd;
-    mapped_data_ = ptr;
-    mapped_size_ = static_cast<size_t>(st.st_size);
+    ::madvise(ptr, span, MADV_RANDOM);
+    mapping_ = ptr;
+    mapping_size_ = span;
+    mapped_data_ = static_cast<uint8_t*>(ptr) + prefix;
+    mapped_size_ = static_cast<size_t>(length);
 #endif
 
     std::memcpy(&header_, mapped_data_, sizeof(IndexHeader));
-    if (std::memcmp(header_.magic, "GSFPIDX1", 8) != 0 || header_.version != 1) {
+    const bool compact = std::memcmp(header_.magic, "GSFPDIF1", 8) == 0;
+    if ((!compact && std::memcmp(header_.magic, "GSFPIDX1", 8) != 0) || header_.version != 1) {
         close();
         out_error = "Invalid GSFPIDX1 header";
         return false;
@@ -87,17 +108,26 @@ bool FpIndex::open(const std::string& path, std::string& out_error) {
         return false;
     }
     num_hashes_ = 1u << header_.hash_bits;
-    const uint64_t expected_size = header_.postings_offset + header_.total_postings * sizeof(uint32_t);
-    if (header_.postings_offset < sizeof(IndexHeader) + (num_hashes_ + 1) * sizeof(uint32_t) ||
-        expected_size != mapped_size_) {
+    const size_t table_end = sizeof(IndexHeader) + (num_hashes_ + 1) * sizeof(uint32_t);
+    const size_t minimum = table_end + (compact ? num_hashes_ * sizeof(uint16_t) : 0);
+    if (header_.postings_offset < minimum || header_.postings_offset > mapped_size_ ||
+        (!compact && (header_.total_postings > SIZE_MAX / 4 ||
+                      header_.total_postings * 4 != mapped_size_ - header_.postings_offset))) {
         close();
-        out_error = "Corrupt fp_index.bin size";
+        out_error = "Corrupt fingerprint file size";
         return false;
     }
-
     const auto* base = static_cast<const uint8_t*>(mapped_data_);
-    offsets_ = reinterpret_cast<const uint32_t*>(base + sizeof(IndexHeader));
-    postings_ = reinterpret_cast<const uint32_t*>(base + header_.postings_offset);
+    offsets_ = base + sizeof(IndexHeader);
+    descriptors_ = compact ? base + table_end : nullptr;
+    postings_ = base + header_.postings_offset;
+    uint32_t end;
+    std::memcpy(&end, offsets_ + 4 * num_hashes_, sizeof(end));
+    if (end != (compact ? mapped_size_ - header_.postings_offset : header_.total_postings)) {
+        close();
+        out_error = "Corrupt fingerprint offset table";
+        return false;
+    }
     return true;
 }
 
@@ -109,15 +139,70 @@ void FpIndex::close() {
     file_handle_ = nullptr;
     map_handle_ = nullptr;
 #else
-    if (mapped_data_) ::munmap(mapped_data_, mapped_size_);
-    if (fd_ >= 0) ::close(fd_);
-    fd_ = -1;
+    if (mapping_) ::munmap(mapping_, mapping_size_);
+    mapping_ = nullptr;
+    mapping_size_ = 0;
 #endif
     mapped_data_ = nullptr;
     mapped_size_ = 0;
     offsets_ = nullptr;
+    descriptors_ = nullptr;
     postings_ = nullptr;
     num_hashes_ = 0;
+}
+
+// Raw resources can start at an arbitrary byte inside the HAP.
+template<typename T>
+static T read_scalar(const uint8_t* p) noexcept {
+    T value;
+    std::memcpy(&value, p, sizeof(value));
+    return value;
+}
+
+uint32_t FpIndex::raw_bucket_count(uint32_t hash) const noexcept {
+    if (hash >= num_hashes_) return 0;
+    if (descriptors_) return read_scalar<uint16_t>(descriptors_ + hash * 2) & 2047u;
+    const auto* off = offsets_ + hash * 4;
+    const uint32_t a = read_scalar<uint32_t>(off), b = read_scalar<uint32_t>(off + 4);
+    return b >= a && b <= header_.total_postings ? b - a : 0;
+}
+
+FpIndex::Bucket FpIndex::raw_bucket(uint32_t hash, std::vector<uint32_t>& scratch) const {
+    const uint32_t count = raw_bucket_count(hash);
+    if (!count) return {};
+    const auto* off = offsets_ + hash * 4;
+    const uint32_t a = read_scalar<uint32_t>(off);
+    if (!descriptors_) {
+        const auto* p = postings_ + size_t(a) * 4;
+        if (reinterpret_cast<uintptr_t>(p) % alignof(uint32_t) == 0)
+            return {reinterpret_cast<const uint32_t*>(p), count};
+        scratch.resize(count);
+        std::memcpy(scratch.data(), p, size_t(count) * 4);
+        return {scratch.data(), count};
+    }
+
+    const uint32_t bits = 1 + (read_scalar<uint16_t>(descriptors_ + hash * 2) >> 11);
+    const uint32_t end = read_scalar<uint32_t>(off + 4);
+    if (end < a || end > mapped_size_ - header_.postings_offset ||
+        end - a != 4 + ((count - 1) * bits + 7) / 8) return {};
+    const uint8_t* p = postings_ + a;
+    scratch.resize(count);
+    scratch[0] = read_scalar<uint32_t>(p);
+    p += 4;
+    const uint64_t mask = (uint64_t{1} << bits) - 1;
+    const size_t remaining = mapped_size_ - header_.postings_offset - end;
+    uint32_t bit = 0;
+    for (uint32_t i = 1; i < count; ++i, bit += bits) {
+        const auto* at = p + (bit >> 3);
+        uint64_t word = 0;
+        // Fast unaligned load. Never cross the mapped resource's final byte.
+        if (remaining >= 7) word = read_scalar<uint64_t>(at);
+        else std::memcpy(&word, at, std::min<size_t>(8, postings_ + end - at));
+        const uint32_t delta = static_cast<uint32_t>((word >> (bit & 7)) & mask);
+        scratch[i] = scratch[i - 1] + delta;
+        if (scratch[i] < scratch[i - 1]) return {};
+    }
+    return {scratch.data(), count};
 }
 
 void FpIndex::set_track_durations(std::vector<double> durations) {
@@ -126,7 +211,8 @@ void FpIndex::set_track_durations(std::vector<double> durations) {
 
 void FpIndex::lookup_track_in_bucket(uint32_t hash, uint32_t target_track, std::vector<int32_t>& out_rt) const {
     out_rt.clear();
-    const auto bkt = raw_bucket(hash);
+    std::vector<uint32_t> scratch;
+    const auto bkt = raw_bucket(hash, scratch);
     if (bkt.count == 0 || target_track == 0) return;
     const uint32_t f_bits = header_.frame_bits;
     const uint32_t f_mask = (1u << f_bits) - 1u;
@@ -277,7 +363,7 @@ EvidenceResult MatcherWorkspace::match_single_index(
         size_t qj = qi + 1;
         while (qj < q_unique_.size() && q_unique_[qj].hash == h) ++qj;
 
-        const auto bkt = index.raw_bucket(h);
+        const auto bkt = index.raw_bucket(h, bucket_buf_);
         if (bkt.count > 0 && bkt.count <= hard_cap) {
             for (uint32_t pi = 0; pi < bkt.count; ++pi) {
                 const uint32_t packed = bkt.ptr[pi];
@@ -636,7 +722,7 @@ void MatcherWorkspace::collect_scoped_votes(
         size_t qj = qi + 1;
         while (qj < q_unique_.size() && q_unique_[qj].hash == h) ++qj;
 
-        const auto bkt = index.raw_bucket(h);
+        const auto bkt = index.raw_bucket(h, bucket_buf_);
         if (bkt.count > 0) {
             if (bkt.count <= target_tracks_sorted.size() * 6) {
                 for (uint32_t pi = 0; pi < bkt.count; ++pi) {
@@ -722,7 +808,8 @@ void MatcherWorkspace::nominate_candidates(
         size_t qj = qi + 1;
         while (qj < q_unique_.size() && q_unique_[qj].hash == h) ++qj;
 
-        const auto bkt = index.bucket(h);
+        const auto bkt = index.raw_bucket_count(h) <= index.max_postings()
+            ? index.raw_bucket(h, bucket_buf_) : FpIndex::Bucket{};
         if (bkt.count > 0) {
             for (uint32_t pi = 0; pi < bkt.count; ++pi) {
                 const uint32_t packed = bkt.ptr[pi];
@@ -815,7 +902,7 @@ void MatcherWorkspace::nominate_candidates(
 
         double rarity = 0.0;
         for (uint32_t h : scratch_hashes_) {
-            const uint32_t cnt = index.bucket(h).count;
+            const uint32_t cnt = index.raw_bucket_count(h);
             rarity += 1.0 + std::max(0.0, std::log((cap + 1.0) / (1.0 + static_cast<double>(cnt)))) / log1p_cap;
         }
         const int32_t max_end = *std::max_element(scratch_ends_.begin(), scratch_ends_.end());

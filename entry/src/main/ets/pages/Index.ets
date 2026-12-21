@@ -90,24 +90,44 @@ struct Index {
         this.status = '没有匹配到节目，请换一段清晰录音'
         return
       }
-      const first = hits[0]
-      const track = await loadTrack(context, first.lib, first.id)
-      this.kind = first.lib
-      this.title = track.title
-      const start = first.pos - first.time
-      let end = first.pos
-      for (const hit of hits) {
-        if (hit.lib !== first.lib || hit.id !== first.id || Math.abs(hit.pos - hit.time - start) > 1) break
-        end = hit.pos
-      }
       const lines: Line[] = []
-      for (const cue of track.cues) {
-        if (cue.end > start && cue.start <= end) {
-          lines.push({ time: Math.max(0, cue.start - start), zh: cue.zh, en: cue.en })
+      let segments = 0
+      let station = ''
+      for (let i = 0; i < hits.length;) {
+        const first = hits[i++]
+        const start = first.pos - first.time
+        let end = first.pos
+        while (i < hits.length) {
+          const next = hits[i]
+          if (next.lib !== first.lib || next.id !== first.id) break
+          // A coasting tracker repeats its last position without new audio evidence.
+          if (next.pos === hits[i - 1].pos) {
+            i++
+            continue
+          }
+          if (Math.abs(next.pos - next.time - start) > 1) break
+          end = Math.max(end, next.pos)
+          i++
+        }
+        const track = await loadTrack(context, first.lib, first.id)
+        if (segments === 0) {
+          this.kind = first.lib
+          this.title = track.title
+          station = track.station || '电台'
+        }
+        segments++
+        for (const cue of track.cues) {
+          if (cue.end <= start || cue.start > end) continue
+          const time = Math.max(0, cue.start - start)
+          if (lines.some((line: Line) => Math.abs(line.time - time) < 0.05 &&
+            line.zh === cue.zh && line.en === cue.en)) continue
+          lines.push({ time: time, zh: cue.zh, en: cue.en })
         }
       }
-      this.lines = lines
-      this.status = (track.station || '电台') + (lines.length ? '  ·  ' + lines.length + ' 条字幕' : '  ·  此段暂无字幕')
+      if (segments > 1) this.title = '录音识别结果'
+      this.lines = lines.sort((a: Line, b: Line) => a.time - b.time)
+      this.status = (segments > 1 ? segments + ' 个片段' : station) +
+        (lines.length ? '  ·  ' + lines.length + ' 条字幕' : '  ·  此段暂无字幕')
     } catch (err) {
       this.status = (err as Error).message || '读取失败，请重新选择录音'
     } finally {
@@ -396,11 +416,10 @@ struct Index {
     if (epoch !== this.epoch) return
     if (this.debugInfo) {
       this.diagnostic = hit.level.toFixed(1) + ' dB · ' + hit.cost.toFixed(0) + ' ms · ID ' + hit.id +
-        ' · ' + hit.votes + ' 票 · ' + hit.pos.toFixed(2) + ' s'
+        ' · ' + hit.votes + ' 票 · ' + hit.pos.toFixed(2) + ' s · ' + (this.mic?.diagnostics() || '')
     }
     this.volume = Math.max(0, Math.min(100, (hit.level + 65) * 2))
     this.silent = hit.level < -65 ? this.silent + 1 : 0
-    if (Date.now() < this.holdUntil && hit.lib !== 3 && this.lines.length) return
     if (!hit.id || this.silent >= 3) {
       if (Date.now() < this.holdUntil) return
       this.received = 0
@@ -412,6 +431,7 @@ struct Index {
     }
     const now = Date.now()
     const key = hit.lib + '/' + hit.id
+    const entering = key !== this.trackKey || !this.received
     if (key !== this.trackKey || !this.cached) {
       const track = await loadTrack(this.getUIContext().getHostContext()!, hit.lib, hit.id)
       if (epoch !== this.epoch) return
@@ -424,10 +444,10 @@ struct Index {
     this.received = now
     this.kind = hit.lib
     this.anchor = hit.pos + this.delay / 1000
-    this.renderCues()
+    this.renderCues(entering)
   }
 
-  private renderCues(): void {
+  private renderCues(entering: boolean = false): void {
     if (!this.received || !this.cached || !this.live) return
     const elapsed = (Date.now() - this.received) / 1000
     const pos = this.anchor + elapsed
@@ -436,7 +456,10 @@ struct Index {
     if (elapsed < 1.5) {
       for (const cue of this.cached.cues) {
         if (cue.start > pos) break
-        if (cue.end >= pos) {
+        // Only rescue the first locked result for a single, just-ended dispatch.
+        const late = entering && this.kind === 3 && this.cached.cues.length === 1 &&
+          pos > cue.end && pos - cue.end <= 0.5
+        if (cue.end >= pos || late) {
           current.push({ time: cue.start, zh: cue.zh, en: cue.en })
           id += this.trackKey + '/' + cue.start + ';'
         }
@@ -444,7 +467,9 @@ struct Index {
     }
     if (!current.length && Date.now() < this.holdUntil) return
     if (id === this.lastCue) return
-    if (this.kind === 3 && current.length) this.holdUntil = Date.now() + this.hold * 1000
+    if (current.length) {
+      this.holdUntil = this.kind === 3 ? Date.now() + this.hold * 1000 : 0
+    }
     this.lastCue = id
     this.lines = current
     if (current.length) {
@@ -555,7 +580,7 @@ struct Index {
         Text('听游戏外放，看双语字幕').fontColor('#FFB4DB').fontSize(17)
         Column({ space: 16 }) {
           this.tip('01   选择声音来源', '将手机靠近音箱，点击「开始监听」后授权麦克风。也可免授权导入 3 至 60 秒的 WAV。')
-          this.tip('02   准备离线字幕库', '首次使用全部识别库请预留约 1 GB。可在设置中关闭不需要的库。只匹配已收录的片段。')
+          this.tip('02   准备离线字幕库', '指纹库直接从安装包读取。首次准备全部辅助数据建议预留 70 MB。可在设置中关闭不需要的库。只匹配已收录的片段。')
           this.tip('03   横放手机看字幕', '横屏监听时控件会自动隐藏，轻触屏幕即可调出。暂停或切到后台会停止采集。')
         }.width('100%').padding(16).backgroundColor('#211630').borderRadius(20)
         Text('声音在本机处理。局域网共享默认关闭。')

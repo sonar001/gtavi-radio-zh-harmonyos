@@ -1,11 +1,13 @@
+import { decodeCues } from 'libradio.so'
 import { fileIo as fs, statfs } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { common } from '@kit.AbilityKit'
 
 export interface Cue { start: number; end: number; zh: string; en: string }
 export interface Track { title: string; station: string; cues: Cue[] }
-interface Pack { name: string; version: string; parts: number; size: number }
-interface PolicePack { version: string; files: Pack[]; waveSize: number }
+interface Pack { name: string; version: string; size: number }
+interface PartFile { name: string; parts: number; size: number }
+interface PolicePack { version: string; files: PartFile[]; indexSize: number; waveSize: number }
 export interface Options { enabled: boolean[]; sensitivity: number; gain: number; silence: number }
 
 export async function readText(context: common.Context, name: string): Promise<string> {
@@ -13,7 +15,7 @@ export async function readText(context: common.Context, name: string): Promise<s
   return util.TextDecoder.create('utf-8').decodeToString(data)
 }
 
-interface IndexJob { pack: Pack; path: string; prefix: string }
+interface IndexJob { pack: PartFile; path: string; prefix: string }
 
 async function installAll(context: common.Context, jobs: IndexJob[], progress: (text: string) => void): Promise<void> {
   let bytes = 0
@@ -37,7 +39,7 @@ async function installAll(context: common.Context, jobs: IndexJob[], progress: (
   }
 }
 
-async function install(context: common.Context, pack: Pack, path: string, prefix: string,
+async function install(context: common.Context, pack: PartFile, path: string, prefix: string,
   progress: (text: string) => void): Promise<void> {
   if (fs.accessSync(path) && fs.statSync(path).size === pack.size) return
   const temp = path + '.part'
@@ -61,10 +63,27 @@ async function install(context: common.Context, pack: Pack, path: string, prefix
 const waveName = 'police/dct.packets.bin'
 
 export class Library {
-  private opened: boolean = false
+  private opened: string[] = []
   private context: common.Context
   constructor(context: common.Context) {
     this.context = context
+  }
+
+  private async openBank(name: string, size: number): Promise<string> {
+    const bank = await this.context.resourceManager.getRawFd(name)
+    this.opened.push(name)
+    if (bank.length !== size) throw new Error('离线资源大小不符 · ' + name)
+    return bank.fd + ' ' + bank.offset + ' ' + bank.length
+  }
+
+  // Only remove generated 0.1.8 cache files. Never enumerate or erase user files.
+  private removeLegacyCopy(path: string): void {
+    try {
+      if (fs.accessSync(path)) fs.unlinkSync(path)
+      if (fs.accessSync(path + '.part')) fs.unlinkSync(path + '.part')
+    } catch {
+      console.warn('旧版索引清理失败')
+    }
   }
 
   async prepare(options: Options, progress: (text: string) => void): Promise<string> {
@@ -73,19 +92,23 @@ export class Library {
     const packs = JSON.parse(await readText(context, 'packs.json')) as Pack[]
     const paths: string[] = []
     const jobs: IndexJob[] = []
+    let dialogPath = '-'
+    const legacy: string[] = []
     for (const pack of packs) {
+      const path = context.filesDir + '/' + pack.name + '-' + pack.version + '.bin'
+      legacy.push(path)
       if (!options.enabled[paths.length]) {
         paths.push('-')
         continue
       }
-      const path = context.filesDir + '/' + pack.name + '-' + pack.version + '.bin'
-      jobs.push({ pack: pack, path: path, prefix: pack.name + '/index-' })
+      paths.push('fd:' + await this.openBank(pack.name + '/index.bin', pack.size))
       if (pack.name === 'npc') {
-        const dialog: Pack = { name: 'dialog', version: pack.version, parts: 1, size: 1887584 }
-        jobs.push({ pack: dialog, path: path + '.dialog', prefix: 'npc/dialog-' })
+        const dialog: PartFile = { name: 'dialog', parts: 1, size: 1887584 }
+        dialogPath = path + '.dialog'
+        jobs.push({ pack: dialog, path: dialogPath, prefix: 'npc/dialog-' })
       }
-      paths.push(path)
     }
+    paths.push(dialogPath)
     paths.push(options.sensitivity + ' ' + options.gain + ' ' + options.silence)
     if (options.enabled[3]) {
       const police = JSON.parse(await readText(context, 'police/pack.json')) as PolicePack
@@ -94,21 +117,23 @@ export class Library {
       for (const file of police.files) {
         jobs.push({ pack: file, path: dir + '/' + file.name, prefix: 'police/' + file.name + '-' })
       }
-      await installAll(context, jobs, progress)
-      const bank = await context.resourceManager.getRawFd(waveName)
-      this.opened = true
-      if (bank.length !== police.waveSize) throw new Error('警用波形库大小不符')
-      paths.push(dir, bank.fd + ' ' + bank.offset + ' ' + bank.length)
-    } else {
-      await installAll(context, jobs, progress)
+      const index = await this.openBank('police/fp_index.bin', police.indexSize)
+      paths.push(dir, 'fd:' + index, await this.openBank(waveName, police.waveSize))
     }
+    const old = context.filesDir + '/police-abaf4c7a00a52749/'
+    for (const name of ['fp_index.bin', 'dct.entries.bin', 'spectral.entries.bin', 'spectral.packets.bin', 'durations.bin']) {
+      legacy.push(old + name)
+    }
+    for (const file of legacy) this.removeLegacyCopy(file)
+    await installAll(context, jobs, progress)
     return paths.join('\n')
   }
 
   async close(): Promise<void> {
-    if (this.opened) {
-      this.opened = false
-      await this.context.resourceManager.closeRawFd(waveName).catch((err: Error) => console.error(err.message))
+    const opened = this.opened
+    this.opened = []
+    for (const name of opened) {
+      await this.context.resourceManager.closeRawFd(name).catch((err: Error) => console.error(err.message))
     }
   }
 }
@@ -117,7 +142,9 @@ export async function loadTrack(context: common.Context, lib: number, id: number
   if (lib === 3) {
     const map = await context.resourceManager.getRawFileContent('police/map-' + Math.floor(id / 4096) + '.bin')
     const canon = new DataView(map.buffer).getUint32(map.byteOffset + (id % 4096) * 4, true)
-    const text = await readText(context, 'police/cue-' + Math.floor(canon / 512) + '.json')
+    const bytes = await context.resourceManager.getRawFileContent('police/cue-' + Math.floor(canon / 512) + '.z')
+    const data = decodeCues(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer)
+    const text = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(data))
     const rows = JSON.parse(text) as Record<string, Cue[]>
     return { title: '警用电台', station: '无线电通话', cues: rows[canon.toString()] || [] }
   }

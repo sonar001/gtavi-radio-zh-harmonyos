@@ -11,12 +11,14 @@ std::unique_ptr<gamesub::RecognitionSession> openSession(const std::string& path
         if (!std::getline(input, path)) throw std::runtime_error("缺少指纹库");
         if (path == "-") continue;
         index = std::make_shared<gamesub::FpIndex>();
-        if (!index->open(path, error)) throw std::runtime_error("指纹库加载失败，请清除应用数据后重试");
+        if (!index->open(path, error)) throw std::runtime_error("无法读取安装包内的指纹库");
     }
     auto session = std::make_unique<gamesub::RecognitionSession>(std::move(indices), rate, channels,
                                                                   std::vector<int>{0, 0, 1});
-    if (path != "-" && std::ifstream(path + ".dialog").good()) {
-        if (!session->attach_npc_conversations(path + ".dialog", error))
+    std::string dialog;
+    if (!std::getline(input, dialog)) throw std::runtime_error("缺少 NPC 对话配置");
+    if (path != "-" && dialog != "-") {
+        if (!session->attach_npc_conversations(dialog, error))
             throw std::runtime_error("NPC 上下文加载失败：" + error);
     }
     int sensitivity = 1;
@@ -29,6 +31,8 @@ std::unique_ptr<gamesub::RecognitionSession> openSession(const std::string& path
     session->configure_advanced(sensitivity, 0);
     std::string dir;
     if (std::getline(input, dir) && !dir.empty()) {
+        std::string police_index;
+        if (!std::getline(input, police_index)) throw std::runtime_error("缺少警用电台索引");
         gamesub::WaveBank bank;
         if (!(input >> bank.fd >> bank.offset >> bank.length)) throw std::runtime_error("缺少警用电台模板");
         std::ifstream file(dir + "/durations.bin", std::ios::binary | std::ios::ate);
@@ -37,7 +41,7 @@ std::unique_ptr<gamesub::RecognitionSession> openSession(const std::string& path
         std::vector<double> durations(size / sizeof(double));
         file.seekg(0);
         if (!file.read(reinterpret_cast<char*>(durations.data()), size)) throw std::runtime_error("警用时长表读取失败");
-        if (!session->attach_police(dir + "/fp_index.bin", dir, durations, 3, error, bank))
+        if (!session->attach_police(police_index, dir, durations, 3, error, bank))
             throw std::runtime_error("警用电台初始化失败：" + error);
         session->set_police_enabled(true);
     }

@@ -21,8 +21,8 @@ struct WaveBank {
 };
 
 /**
- * Random-access reader + zlib/IDCT-II decoder for WVT1 DCT waveform templates.
- * Matches GameSub's waveform_templates.py byte-for-byte.
+ * Random-access decoder for dense WVT1 and sparse WVS2 waveform templates.
+ * Both formats use the original inverse transform and quantization.
  */
 class DctTemplateReader {
 public:
