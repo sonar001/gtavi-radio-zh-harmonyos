@@ -7,7 +7,9 @@ export default class EntryAbility extends UIAbility {
   }
 
   private async loadWindow(stage: window.WindowStage): Promise<void> {
+    await stage.loadContent('pages/Index')
     const main = stage.getMainWindowSync()
+    main.setWindowBackgroundColor('#110A20')
     try {
       await main.setWindowLayoutFullScreen(true)
       await main.setWindowSystemBarProperties({
@@ -17,8 +19,6 @@ export default class EntryAbility extends UIAbility {
     } catch (err) {
       console.warn('System bar styling unavailable', (err as Error).message)
     }
-    await stage.loadContent('pages/Index')
-    main.setWindowBackgroundColor('#110A20')
   }
 }
 
