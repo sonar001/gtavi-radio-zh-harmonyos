@@ -41,23 +41,23 @@ async function installAll(context: common.Context, jobs: IndexJob[], progress: (
 
 async function install(context: common.Context, pack: PartFile, path: string, prefix: string,
   progress: (text: string) => void): Promise<void> {
-  if (fs.accessSync(path) && fs.statSync(path).size === pack.size) return
+  if (await fs.access(path) && (await fs.stat(path)).size === pack.size) return
   const temp = path + '.part'
-  const file = fs.openSync(temp, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY)
+  const file: fs.File = await fs.open(temp, fs.OpenMode.CREATE | fs.OpenMode.TRUNC | fs.OpenMode.WRITE_ONLY)
   try {
     for (let i = 0; i < pack.parts; i++) {
       progress('准备' + (prefix.startsWith('police') ? '警用电台' : '指纹库') + ' · ' + Math.floor(i * 100 / pack.parts) + '%')
       const chunk = await context.resourceManager.getRawFileContent(prefix + i + '.bin')
-      if (fs.writeSync(file.fd, chunk.buffer) !== chunk.byteLength) throw new Error('存储空间不足')
+      if (await fs.write(file.fd, chunk.buffer) !== chunk.byteLength) throw new Error('存储空间不足')
     }
-    if (fs.statSync(file.fd).size !== pack.size) throw new Error('指纹库数据不完整')
+    if ((await fs.stat(file.fd)).size !== pack.size) throw new Error('指纹库数据不完整')
   } catch (err) {
-    if (fs.accessSync(temp)) fs.unlinkSync(temp)
+    if (await fs.access(temp)) await fs.unlink(temp)
     throw new Error((err as Error).message || '无法写入索引，请检查存储空间')
   } finally {
-    fs.closeSync(file)
+    await fs.close(file)
   }
-  fs.renameSync(temp, path)
+  await fs.rename(temp, path)
 }
 
 const waveName = 'police/dct.packets.bin'
